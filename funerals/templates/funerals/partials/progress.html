@@ -1,0 +1,17 @@
+{% load entretodos %}
+<div class="meter{% if service.status == 'settled' %} meter--done{% endif %}">
+  <p class="meter__figures">
+    <span class="meter__paid">{{ progress.paid_cents|mxn_short }}</span>
+    <span class="meter__of">reunidos de {{ progress.total_cents|mxn_short }}</span>
+  </p>
+  <div class="meter__track" role="progressbar" aria-label="Avance del pago" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.pct }}">
+    <span class="meter__fill w-{{ progress.pct }}"></span>
+    {% if progress.deposit_pct > 0 and progress.deposit_pct < 100 %}<span class="meter__tick at-{{ progress.deposit_pct }}"></span>{% endif %}
+  </div>
+  <p class="meter__note">
+    {% if service.status == "settled" %}El servicio quedó liquidado. Gracias a todos.
+    {% elif service.status == "cancelled" %}El servicio se canceló.
+    {% elif progress.deposit_met %}Anticipo cubierto: el servicio está confirmado. Faltan {{ progress.pending_cents|mxn_short }} para liquidar.
+    {% else %}Faltan {{ progress.deposit_missing_cents|mxn_short }} para el anticipo que confirma el servicio{% if service.payment_deadline_at %} antes del {{ service.payment_deadline_at|date:"j \d\e F, H:i"|lower }}&nbsp;h{% endif %}.{% endif %}
+  </p>
+</div>

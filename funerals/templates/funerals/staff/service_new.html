@@ -1,0 +1,54 @@
+{% extends "funerals/staff/base.html" %}
+{% block title %}Nuevo servicio | EntreTodos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Nuevo servicio</h1>
+    <p class="muted">Con esto la familia recibe su enlace para dividir el pago.</p>
+  </div>
+</div>
+<form method="post" class="form-sheet" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="field-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+  <fieldset>
+    <legend>La persona</legend>
+    {% include "funerals/partials/field.html" with field=form.deceased_name %}
+    <div class="row">
+      {% include "funerals/partials/field.html" with field=form.wake_location %}
+      {% include "funerals/partials/field.html" with field=form.wake_starts_at %}
+    </div>
+    {% include "funerals/partials/field.html" with field=form.notes_for_family %}
+  </fieldset>
+
+  <fieldset>
+    <legend>El servicio</legend>
+    <div class="row">
+      {% include "funerals/partials/field.html" with field=form.service_type %}
+      {% include "funerals/partials/field.html" with field=form.package %}
+    </div>
+    {% if not packages %}<p class="hint">Puedes guardar tus paquetes con precio en <a href="{% url 'settings' %}">Ajustes</a> para no capturarlos cada vez.</p>{% endif %}
+    {% include "funerals/partials/field.html" with field=form.extra_lines %}
+    <div class="row">
+      {% include "funerals/partials/field.html" with field=form.deposit_pct %}
+      {% include "funerals/partials/field.html" with field=form.payment_deadline_at %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Quien coordina en la familia</legend>
+    <p class="hint">Recibe un enlace para ver el avance y reenviar a cada familiar su parte. Si queda dinero por cubrir, se le asigna a esta persona.</p>
+    <div class="row row--3">
+      {% include "funerals/partials/field.html" with field=form.coordinator_name %}
+      {% include "funerals/partials/field.html" with field=form.coordinator_relationship %}
+      {% include "funerals/partials/field.html" with field=form.coordinator_phone %}
+    </div>
+    {% include "funerals/partials/field.html" with field=form.people %}
+  </fieldset>
+
+  <div class="form-actions">
+    <button class="btn btn--primary" type="submit">Crear servicio y dividir el pago</button>
+    <a class="btn btn--quiet" href="{% url 'dashboard' %}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

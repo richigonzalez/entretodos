@@ -1,0 +1,55 @@
+{% extends "funerals/staff/base.html" %}
+{% block title %}Conexión con pey | EntreTodos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Conexión con pey</h1>
+    <p class="muted">Los pagos de la familia llegan directo a la cuenta de la funeraria registrada en pey. EntreTodos no toca el dinero.</p>
+  </div>
+</div>
+
+<ol class="steps">
+  <li class="step{% if home.is_connected %} step--done{% endif %}">
+    <h2>Pega tu API key</h2>
+    <p>En el portal de pey, entra a <em>API keys</em> y crea una llave de producción para EntreTodos.</p>
+    {% if home.is_connected %}<p class="ok">Llave guardada y aceptada por pey.</p>{% endif %}
+  </li>
+  <li class="step{% if home.pey_webhook_secret_enc %} step--done{% endif %}">
+    <h2>Registra el aviso de pagos</h2>
+    <p>En <em>Webhooks</em>, registra esta dirección y copia el secreto que te muestre pey.</p>
+    <div class="copyline"><input readonly value="{{ webhook_url }}" aria-label="Dirección del webhook"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ webhook_url }}">Copiar</button></div>
+    {% if home.last_webhook_at %}<p class="ok">Último aviso recibido el {{ home.last_webhook_at|date:"j \d\e F, H:i"|lower }}&nbsp;h.</p>{% endif %}
+  </li>
+  <li class="step{% if home.pey_key_validated_at %} step--done{% endif %}">
+    <h2>Haz un pago de prueba de $1</h2>
+    <p>Escanea el QR con la app de tu banco. Si el pago aparece aquí, todo quedó listo.</p>
+    {% if home.pey_key_validated_at %}<p class="ok">Prueba completada el {{ home.pey_key_validated_at|date:"j \d\e F"|lower }}.</p>{% endif %}
+  </li>
+</ol>
+
+<div class="connection-grid">
+  <section class="block">
+    <h2>Llaves</h2>
+    <form method="post" class="stack" autocomplete="off">
+      {% csrf_token %}
+      {% include "funerals/partials/field.html" with field=form.api_key %}
+      {% include "funerals/partials/field.html" with field=form.webhook_secret %}
+      <p class="hint">Se guardan cifradas. Deja vacío un campo para conservar el valor actual.</p>
+      <div class="form-actions"><button class="btn btn--primary" type="submit">Guardar</button></div>
+    </form>
+  </section>
+
+  <section class="block">
+    <h2>Prueba</h2>
+    <div id="test-slot">
+      {% include "funerals/staff/partials/connection_test.html" %}
+    </div>
+    {% if home.is_connected %}
+    <button class="btn" type="button" hx-post="{% url 'connection_test' %}" hx-target="#test-slot">Generar QR de prueba</button>
+    <form method="post" action="{% url 'reconcile' %}" class="inline-form">{% csrf_token %}<button class="linklike" type="submit">Buscar pagos de los últimos 7 días</button></form>
+    {% else %}
+    <p class="muted">Guarda primero tu API key.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

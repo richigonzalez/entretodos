@@ -1,0 +1,12 @@
+{% load entretodos %}
+{% if error %}
+  <p class="field-error" role="alert">{{ error }}</p>
+{% else %}
+  <figure class="qr">
+    {{ svg|safe }}
+    <figcaption>
+      <strong>{{ req.amount_cents|mxn }}</strong> con CoDi. Escanéalo desde la app de tu banco en otro teléfono, o toma captura y súbela en la sección CoDi de tu app.
+      {% if req.expires_at %}<span class="muted">Vigente hasta el {{ req.expires_at|date:"j \d\e F, H:i"|lower }}&nbsp;h.</span>{% endif %}
+    </figcaption>
+  </figure>
+{% endif %}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "django",
+  "functions": {
+    "config/wsgi.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{**/tests/**,conftest.py,scripts/**,SPEC.md,README.md}"
+    }
+  },
+  "crons": [{ "path": "/cron/conciliar/", "schedule": "17 13 * * *" }]
+}

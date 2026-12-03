@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+<main id="contenido" class="auth-main">
+  <a class="wordmark" href="{% url 'home' %}">EntreTodos</a>
+  <div class="auth-card">
+    {% block content %}{% endblock %}
+  </div>
+</main>
+{% endblock %}

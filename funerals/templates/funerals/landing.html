@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}EntreTodos: el gasto funerario dividido entre la familia{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block body %}
+<header class="landing-top">
+  <span class="wordmark">EntreTodos</span>
+  <nav aria-label="Cuenta">
+    {% if user.is_authenticated %}<a href="{% url 'dashboard' %}">Ir al panel</a>{% else %}<a href="{% url 'login' %}">Entrar</a>{% endif %}
+  </nav>
+</header>
+
+<main id="contenido">
+  <section class="hero">
+    <div class="hero__copy">
+      <h1>Que el funeral no lo pague una sola persona.</h1>
+      <p class="lede">EntreTodos divide el costo del servicio entre la familia y le cobra a cada quien con CoDi, directo a la cuenta de la funeraria. Sin juntar transferencias por WhatsApp ni perseguir a nadie en el peor momento.</p>
+      <div class="hero__actions">
+        <a class="btn btn--primary btn--large" href="{% url 'signup' %}">Registrar mi funeraria</a>
+        {% if demo %}<a class="btn btn--quiet btn--large" href="{{ demo.get_absolute_url }}">Ver lo que recibe la familia</a>{% endif %}
+      </div>
+    </div>
+
+    <div class="hero__phone" aria-hidden="true">
+      <div class="phone">
+        <p class="phone__home">Funerales San Ángel</p>
+        <div class="esquela esquela--mini">
+          <div class="esquela__flor">{% include "funerals/partials/flor.svg.html" %}</div>
+          <p class="esquela__intro">Con cariño despedimos a</p>
+          <p class="esquela__nombre">Rosa María Treviño Garza</p>
+          <p class="esquela__velacion">Velación el jueves, Capilla 2.</p>
+        </div>
+        <div class="meter meter--mini">
+          <p class="meter__figures"><span class="meter__paid">$19,600</span> <span class="meter__of">reunidos de $28,000</span></p>
+          <div class="meter__track"><span class="meter__fill w-70"></span><span class="meter__tick at-30"></span></div>
+          <p class="meter__note">Anticipo cubierto: el servicio está confirmado.</p>
+        </div>
+        <div class="pay-card pay-card--mini">
+          <p class="pay-card__hello">Laura, tu parte es</p>
+          <p class="pay-card__amount">$4,200.00</p>
+          <span class="btn btn--primary btn--block">Enviar el cobro a mi app del banco</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">Cómo funciona</h2>
+    <ol class="how__steps">
+      <li><h3>La funeraria crea el servicio</h3><p>Captura el costo, el anticipo que necesita para confirmar y a los familiares que van a cooperar. EntreTodos calcula la parte de cada quien.</p></li>
+      <li><h3>Cada familiar paga su parte</h3><p>Le llega su enlace por WhatsApp y autoriza el cobro CoDi desde la app de su banco, en segundos. También puede pagar con QR o tarjeta.</p></li>
+      <li><h3>El servicio se confirma solo</h3><p>Cuando se cubre el anticipo, el servicio pasa a confirmado y la funeraria recibe el aviso. Cada pago trae su clave de rastreo y se concilia sin capturas de pantalla.</p></li>
+    </ol>
+  </section>
+
+  <section class="promise" aria-labelledby="promise-title">
+    <h2 id="promise-title">El dinero nunca pasa por nosotros</h2>
+    <p>Cada funeraria conecta su propia cuenta de pey. Los pagos de la familia se depositan directo en su CLABE. EntreTodos solo organiza quién paga qué y avisa cuando ya se juntó.</p>
+  </section>
+</main>
+
+<footer class="landing-foot">
+  <p>EntreTodos. Hecho en México para Hackatón México 2026. Pagos con CoDi procesados por pey.</p>
+</footer>
+{% endblock %}

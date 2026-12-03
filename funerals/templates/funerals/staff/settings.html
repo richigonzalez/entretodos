@@ -1,0 +1,57 @@
+{% extends "funerals/staff/base.html" %}
+{% load entretodos %}
+{% block title %}Ajustes | EntreTodos{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Ajustes</h1></div></div>
+<div class="settings-grid">
+  <section class="block">
+    <h2>La funeraria</h2>
+    <form method="post" class="stack">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="home">
+      {% include "funerals/partials/field.html" with field=form.name %}
+      <div class="row">
+        {% include "funerals/partials/field.html" with field=form.phone %}
+        {% include "funerals/partials/field.html" with field=form.email %}
+      </div>
+      {% include "funerals/partials/field.html" with field=form.address %}
+      <div class="row row--3">
+        {% include "funerals/partials/field.html" with field=form.default_deposit_pct %}
+        {% include "funerals/partials/field.html" with field=form.push_expiration_minutes %}
+        {% include "funerals/partials/field.html" with field=form.qr_expiration_hours %}
+      </div>
+      <label class="check">{{ form.allow_card }} {{ form.allow_card.label }}</label>
+      <label class="check">{{ form.coordinator_can_edit }} {{ form.coordinator_can_edit.label }}</label>
+      <div class="form-actions"><button class="btn btn--primary" type="submit">Guardar cambios</button></div>
+    </form>
+  </section>
+
+  <section class="block">
+    <h2>Paquetes</h2>
+    <p class="hint">Aparecen al crear un servicio, para no capturar el precio cada vez.</p>
+    {% if packages %}
+    <table class="ledger">
+      <tbody>
+      {% for p in packages %}
+        <tr{% if not p.active %} class="is-off"{% endif %}>
+          <td><strong>{{ p.name }}</strong>{% if p.description %}<br><span class="muted">{{ p.description }}</span>{% endif %}</td>
+          <td class="num">{{ p.price_cents|mxn_short }}</td>
+          <td class="actions"><form method="post" action="{% url 'package_toggle' p.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if p.active %}Ocultar{% else %}Mostrar{% endif %}</button></form></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <form method="post" class="stack">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="package">
+      <div class="row">
+        {% include "funerals/partials/field.html" with field=package_form.name %}
+        {% include "funerals/partials/field.html" with field=package_form.price %}
+      </div>
+      {% include "funerals/partials/field.html" with field=package_form.description %}
+      <div class="form-actions"><button class="btn" type="submit">Agregar paquete</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

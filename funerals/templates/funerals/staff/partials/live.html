@@ -1,0 +1,36 @@
+{% load entretodos %}
+<div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}5s{% else %}20s{% endif %}" hx-swap="outerHTML">
+  {% include "funerals/partials/progress.html" %}
+
+  <table class="people-table">
+    <caption class="visually-hidden">Familiares y su parte</caption>
+    <thead>
+      <tr><th scope="col">Familiar</th><th scope="col" class="num">Parte</th><th scope="col" class="num">Pagado</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr>
+    </thead>
+    <tbody>
+      {% for p in people %}{% with row=p.row c=p.row.contributor %}
+      <tr class="people-table__row--{{ row.state }}">
+        <th scope="row">
+          <span class="person__name">{{ c.name }}</span>
+          <span class="person__meta">{% if c.is_coordinator %}Coordina{% if c.relationship %}, {% endif %}{% endif %}{{ c.relationship }}{% if c.phone_last4 %} <span class="muted">{{ c.phone_masked }}</span>{% endif %}</span>
+        </th>
+        <td class="num">{% if row.state == "excused" %}<span class="muted">—</span>{% else %}{{ c.share_cents|mxn }}{% endif %}</td>
+        <td class="num">{{ row.paid_cents|mxn }}</td>
+        <td><span class="chip chip--{{ row.state }}">{{ row.state_label }}</span></td>
+        <td class="actions"><div class="actions__inner">
+          {% if service.is_open and row.state != "paid" and row.state != "excused" %}
+            {% if c.phone_last4 %}
+            <form method="post" action="{% url 'staff_push' service.pk c.pk %}">{% csrf_token %}<button class="btn btn--small{% if row.state != 'waiting' %} btn--primary{% endif %}" type="submit">{% if row.state == "waiting" %}Reenviar cobro{% else %}Cobrar con CoDi{% endif %}</button></form>
+            {% endif %}
+            <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
+            <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
+          {% endif %}
+          {% if service.is_open and not c.is_coordinator and row.paid_cents == 0 %}
+            <form method="post" action="{% url 'contributor_excuse' service.pk c.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if c.excused %}Incluir{% else %}Excluir{% endif %}</button></form>
+          {% endif %}
+        </div></td>
+      </tr>
+      {% endwith %}{% endfor %}
+    </tbody>
+  </table>
+</div>

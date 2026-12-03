@@ -1,0 +1,45 @@
+{% extends "funerals/staff/base.html" %}
+{% load entretodos %}
+{% block title %}Servicios | EntreTodos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Servicios</h1>
+    <p class="muted">Cobrado este mes: <strong class="num">{{ collected_month|mxn_short }}</strong></p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'service_new' %}">Nuevo servicio</a>
+</div>
+
+<nav class="tabs" aria-label="Filtrar servicios">
+  <a href="?estado=activos"{% if current == "activos" %} aria-current="page"{% endif %}>En curso <span class="tabs__count">{{ counts.activos }}</span></a>
+  <a href="?estado=liquidados"{% if current == "liquidados" %} aria-current="page"{% endif %}>Liquidados <span class="tabs__count">{{ counts.liquidados }}</span></a>
+  <a href="?estado=cancelados"{% if current == "cancelados" %} aria-current="page"{% endif %}>Cancelados <span class="tabs__count">{{ counts.cancelados }}</span></a>
+</nav>
+
+{% if services %}
+<ul class="service-list">
+  {% for s in services %}
+  <li>
+    <a class="service-row" href="{{ s.get_absolute_url }}">
+      <span class="service-row__name">{{ s.deceased_name }}</span>
+      <span class="service-row__folio">{{ s.folio }}, {{ s.get_service_type_display|lower }}</span>
+      <span class="chip chip--{{ s.status }}">{{ s.get_status_display }}</span>
+      <span class="service-row__meter" aria-hidden="true"><span class="mini"><span class="mini__fill w-{{ s.paid|pct_of:s.total_cents }}"></span></span></span>
+      <span class="service-row__money num">{{ s.paid|mxn_short }} <span class="muted">de {{ s.total_cents|mxn_short }}</span></span>
+      <span class="service-row__people muted">{{ s.people }} {% if s.people == 1 %}persona{% else %}personas{% endif %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  {% if current == "activos" %}
+  <h2>Todavía no hay servicios en curso</h2>
+  <p>Crea el primero con el costo del servicio y los familiares que van a cooperar. Cada quien recibe su enlace para pagar con CoDi.</p>
+  <a class="btn btn--primary" href="{% url 'service_new' %}">Nuevo servicio</a>
+  {% else %}
+  <p class="muted">No hay servicios en esta lista.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

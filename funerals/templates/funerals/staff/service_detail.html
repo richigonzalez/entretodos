@@ -1,0 +1,121 @@
+{% extends "funerals/staff/base.html" %}
+{% load entretodos %}
+{% block title %}{{ service.folio }} {{ service.deceased_name }} | EntreTodos{% endblock %}
+{% block content %}
+<div class="page-head page-head--service">
+  <div>
+    <p class="muted">{{ service.folio }}, {{ service.get_service_type_display|lower }}, creado el {{ service.created_at|date:"j \d\e F"|lower }}</p>
+    <h1 class="display">{{ service.deceased_name }}</h1>
+  </div>
+  <span class="chip chip--{{ service.status }} chip--large">{{ service.get_status_display }}</span>
+</div>
+
+<div class="detail-grid">
+  <div class="detail-main">
+    {% include "funerals/staff/partials/live.html" %}
+
+    {% if service.is_open %}
+    <details class="disclosure">
+      <summary>Ajustar cuánto pone cada quien</summary>
+      <form method="post" action="{% url 'custom_shares' service.pk %}" class="stack">
+        {% csrf_token %}
+        <p class="hint">Escribe el monto de cada familiar. Quien coordina cubre la diferencia para llegar a {{ service.total_cents|mxn }}.</p>
+        <div class="share-grid">
+          {% for p in people %}{% with c=p.row.contributor %}{% if not c.is_coordinator and not c.excused %}
+          <div class="field">
+            <label for="share_{{ c.pk }}">{{ c.name }}</label>
+            <input id="share_{{ c.pk }}" name="share_{{ c.pk }}" inputmode="decimal" value="{{ c.share_cents|mxn|cut:'$'|cut:',' }}">
+          </div>
+          {% endif %}{% endwith %}{% endfor %}
+        </div>
+        <div class="form-actions">
+          <button class="btn btn--primary" type="submit">Guardar montos</button>
+          {% if service.split_mode == "custom" %}<button class="btn btn--quiet" type="submit" name="mode" value="equal">Volver a partes iguales</button>{% endif %}
+        </div>
+      </form>
+    </details>
+    {% endif %}
+
+    <section class="block" aria-labelledby="payments-title">
+      <h2 id="payments-title">Pagos recibidos</h2>
+      {% if payments %}
+      <table class="ledger">
+        <thead><tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Forma</th><th scope="col" class="num">Monto</th><th scope="col">Rastreo</th></tr></thead>
+        <tbody>
+        {% for pay in payments %}
+          <tr>
+            <td>{{ pay.paid_at|date:"j M H:i"|lower }}</td>
+            <td>{{ pay.contributor.name|default:"Sin asignar" }}{% if pay.excess_cents %} <span class="muted">({{ pay.excess_cents|mxn }} de más)</span>{% endif %}</td>
+            <td>{{ pay.get_method_display }}{% if pay.source == "manual" %} <span class="muted">a mano</span>{% endif %}</td>
+            <td class="num">{{ pay.amount_cents|mxn }}</td>
+            <td class="muted">{{ pay.tracking_key|default:pay.reference }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">Aún no hay pagos. En cuanto alguien pague con CoDi aparecerá aquí, sin recargar.</p>
+      {% endif %}
+    </section>
+
+    <section class="block" aria-labelledby="concepts-title">
+      <h2 id="concepts-title">Conceptos</h2>
+      <table class="ledger">
+        <tbody>
+          {% for item in line_items %}<tr><td>{{ item.description }}</td><td class="num">{{ item.amount_cents|mxn }}</td></tr>{% endfor %}
+          <tr class="ledger__total"><th scope="row">Total</th><td class="num">{{ service.total_cents|mxn }}</td></tr>
+          <tr><td class="muted">Anticipo para confirmar</td><td class="num muted">{{ service.deposit_required_cents|mxn }}</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="side-card side-card--family">
+      <h2>Enlace para la familia</h2>
+      <p class="hint">Mándalo a {{ service.coordinator.name|default:"quien coordina" }}. Desde ahí reenvía a cada familiar su parte.</p>
+      <div class="copyline"><input readonly value="{{ family_url }}" aria-label="Enlace para la familia"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ family_url }}">Copiar</button></div>
+      <a class="btn btn--whatsapp btn--block" href="{{ family_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    </section>
+
+    {% if service.is_open %}
+    <details class="side-card disclosure">
+      <summary>Registrar un pago en mostrador</summary>
+      <form method="post" action="{% url 'manual_payment' service.pk %}" class="stack">
+        {% csrf_token %}
+        {% include "funerals/partials/field.html" with field=payment_form.contributor %}
+        {% include "funerals/partials/field.html" with field=payment_form.amount %}
+        {% include "funerals/partials/field.html" with field=payment_form.method %}
+        {% include "funerals/partials/field.html" with field=payment_form.reference %}
+        <button class="btn btn--primary" type="submit">Registrar pago</button>
+      </form>
+    </details>
+
+    <details class="side-card disclosure">
+      <summary>Agregar familiar</summary>
+      <form method="post" action="{% url 'contributor_add' service.pk %}" class="stack">
+        {% csrf_token %}
+        {% include "funerals/partials/field.html" with field=add_form.name %}
+        {% include "funerals/partials/field.html" with field=add_form.relationship %}
+        {% include "funerals/partials/field.html" with field=add_form.phone %}
+        <button class="btn btn--primary" type="submit">Agregar</button>
+      </form>
+    </details>
+    {% endif %}
+
+    <section class="side-card">
+      <h2>Movimientos</h2>
+      <ol class="timeline__list">
+        {% for a in activities %}<li><time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|date:"j M, H:i"|lower }}</time><span>{{ a.message }}</span></li>{% empty %}<li class="muted">Sin movimientos.</li>{% endfor %}
+      </ol>
+    </section>
+
+    <section class="side-card side-card--quiet">
+      <form method="post" action="{% url 'service_sync' service.pk %}">{% csrf_token %}<button class="btn btn--quiet btn--block" type="submit">Consultar pagos en pey</button></form>
+      {% if service.is_open %}
+      <form method="post" action="{% url 'service_cancel' service.pk %}" data-confirm="¿Cancelar el servicio? Ya no se aceptarán pagos y los recibidos quedarán como saldo a devolver.">{% csrf_token %}<button class="linklike linklike--danger" type="submit">Cancelar servicio</button></form>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

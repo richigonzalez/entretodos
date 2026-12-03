@@ -1,0 +1,11 @@
+<section class="esquela{% if compact %} esquela--compact{% endif %}" aria-labelledby="esquela-nombre">
+  <div class="esquela__flor">{% include "funerals/partials/flor.svg.html" %}</div>
+  <p class="esquela__intro">Con cariño despedimos a</p>
+  <h1 class="esquela__nombre" id="esquela-nombre">{{ service.deceased_name }}</h1>
+  {% if service.wake_location or service.wake_starts_at %}
+  <p class="esquela__velacion">
+    Velación{% if service.wake_starts_at %} el {{ service.wake_starts_at|date:"l j \d\e F, H:i"|lower }}&nbsp;h{% endif %}{% if service.wake_location %}, {{ service.wake_location }}{% endif %}.
+  </p>
+  {% endif %}
+  {% if service.notes_for_family and not compact %}<p class="esquela__nota">{{ service.notes_for_family|linebreaksbr }}</p>{% endif %}
+</section>

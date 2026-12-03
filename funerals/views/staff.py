@@ -1,0 +1,375 @@
+"""Funeral home panel. Every query is scoped to request.home (tenant isolation)."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib import messages
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from pey.client import PeyClient, PeyError, PeyUnavailable
+
+from .. import domain, presenters, services
+from ..forms import ConnectionForm, ContributorForm, HomeSettingsForm, ManualPaymentForm, PackageForm, ServiceForm
+from ..models import Contributor, FuneralService, Package, Payment, PaymentRequest
+from .common import is_htmx, maybe_refresh, staff_required
+
+STATUS_FILTERS = {
+    "activos": [FuneralService.DRAFT, FuneralService.COLLECTING, FuneralService.CONFIRMED],
+    "liquidados": [FuneralService.SETTLED],
+    "cancelados": [FuneralService.CANCELLED],
+}
+
+
+def _service(request: HttpRequest, pk: int) -> FuneralService:
+    return get_object_or_404(FuneralService.objects.select_related("home"), pk=pk, home=request.home, is_test=False)
+
+
+def _contributor(service: FuneralService, pk: int) -> Contributor:
+    return get_object_or_404(Contributor, pk=pk, service=service)
+
+
+@staff_required
+@require_GET
+def dashboard(request: HttpRequest) -> HttpResponse:
+    home = request.home
+    current = request.GET.get("estado", "activos")
+    base = FuneralService.objects.filter(home=home, is_test=False)
+    # Subquery, not a join: summing payments next to Count(contributors) would multiply rows.
+    paid = Payment.objects.filter(service=OuterRef("pk")).values("service").annotate(t=Sum("amount_cents")).values("t")
+    services_qs = (
+        base.filter(status__in=STATUS_FILTERS.get(current, STATUS_FILTERS["activos"]))
+        .annotate(paid=Coalesce(Subquery(paid), 0), people=Count("contributors", distinct=True))
+        .order_by("-created_at")
+    )
+    counts = {key: base.filter(status__in=statuses).count() for key, statuses in STATUS_FILTERS.items()}
+    month_start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    collected_month = base.aggregate(t=Coalesce(Sum("payments__amount_cents", filter=Q(payments__paid_at__gte=month_start)), 0))["t"]
+    return render(
+        request,
+        "funerals/staff/dashboard.html",
+        {"services": services_qs, "current": current, "counts": counts, "collected_month": collected_month},
+    )
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def service_new(request: HttpRequest) -> HttpResponse:
+    home = request.home
+    form = ServiceForm(request.POST or None, home=home)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            service = services.create_service(
+                home,
+                request.user,
+                services.NewService(
+                    deceased_name=data["deceased_name"],
+                    service_type=data["service_type"],
+                    lines=data["lines"],
+                    deposit_pct=data["deposit_pct"],
+                    deadline=data["payment_deadline_at"],
+                    coordinator=(data["coordinator_name"], data["coordinator_relationship"], data["coordinator_phone"]),
+                    people=data["people"],
+                    wake_location=data["wake_location"],
+                    wake_starts_at=data["wake_starts_at"],
+                    notes_for_family=data["notes_for_family"],
+                ),
+            )
+        except services.NotAllowed as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, f"Servicio {service.folio} creado. Comparte el enlace con la familia.")
+            return redirect(service)
+    packages = home.packages.filter(active=True)
+    return render(request, "funerals/staff/service_new.html", {"form": form, "packages": packages})
+
+
+def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
+    rows = presenters.contributor_rows(service)
+    people = []
+    for row in rows:
+        url = request.build_absolute_uri(row.contributor.get_absolute_url())
+        message = presenters.share_message(row.contributor, url)
+        people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(message, row.contributor.phone)})
+    family_url = request.build_absolute_uri(service.get_family_url())
+    coordinator = service.coordinator()
+    family_text = f"Hola. Este es el enlace para organizar entre todos el pago del servicio de {service.deceased_name}: {family_url}"
+    return {
+        "service": service,
+        "people": people,
+        "progress": presenters.progress_for(service),
+        "family_url": family_url,
+        "family_whatsapp": presenters.whatsapp_url(family_text, coordinator.phone if coordinator else ""),
+        "has_pending": any(r.state == "waiting" for r in rows),
+    }
+
+
+@staff_required
+@require_GET
+def service_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    maybe_refresh(service)
+    context = _detail_context(request, service)
+    context.update(
+        add_form=ContributorForm(),
+        payment_form=ManualPaymentForm(service=service),
+        activities=service.activities.all()[:25],
+        line_items=service.line_items.all(),
+        payments=service.payments.select_related("contributor").all()[:50],
+        requests=service.requests.select_related("contributor").all()[:20],
+    )
+    return render(request, "funerals/staff/service_detail.html", context)
+
+
+@staff_required
+@require_GET
+def service_live(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    maybe_refresh(service)
+    return render(request, "funerals/staff/partials/live.html", _detail_context(request, service))
+
+
+def _back(service: FuneralService) -> HttpResponse:
+    return redirect(reverse("service_detail", args=[service.pk]))
+
+
+@staff_required
+@require_POST
+def contributor_add(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    form = ContributorForm(request.POST)
+    if form.is_valid():
+        data = form.cleaned_data
+        services.add_contributor(service, data["name"], data["relationship"], data["phone"])
+        services.log_activity(service, request.actor, "contributor", f"Se agregó a {data['name']}.")
+        messages.success(request, f"{data['name']} se agregó al reparto.")
+    else:
+        messages.error(request, "Revisa el nombre y el celular del familiar.")
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def contributor_push(request: HttpRequest, pk: int, contributor_id: int) -> HttpResponse:
+    service = _service(request, pk)
+    contributor = _contributor(service, contributor_id)
+    try:
+        services.request_push(contributor, request.actor)
+        messages.success(request, f"Solicitud enviada a la app bancaria de {contributor.name}.")
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        messages.error(request, str(exc))
+    if is_htmx(request):
+        response = render(request, "funerals/staff/partials/live.html", _detail_context(request, service))
+        response["HX-Trigger"] = "messages"
+        return response
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def contributor_excuse(request: HttpRequest, pk: int, contributor_id: int) -> HttpResponse:
+    service = _service(request, pk)
+    contributor = _contributor(service, contributor_id)
+    if contributor.is_coordinator:
+        messages.error(request, "El coordinador no puede quedar fuera del reparto: absorbe la diferencia.")
+    else:
+        services.set_excused(contributor, not contributor.excused, request.actor)
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    if request.POST.get("mode") == "equal":
+        service.split_mode = FuneralService.SPLIT_EQUAL
+        service.save(update_fields=["split_mode"])
+        services.recompute_shares(service)
+        services.log_activity(service, request.actor, "shares", "Se volvió a dividir en partes iguales.")
+        return _back(service)
+    amounts: dict[int, int] = {}
+    for contributor in service.contributors.all():
+        raw = request.POST.get(f"share_{contributor.pk}", "").strip()
+        if not raw or contributor.is_coordinator:
+            continue
+        try:
+            amounts[contributor.pk] = domain.parse_mxn(raw)
+        except domain.InvalidAmount:
+            messages.error(request, f"El monto de {contributor.name} no es válido.")
+            return _back(service)
+    if sum(amounts.values()) > service.total_cents:
+        messages.error(request, "La suma de las partes supera el total del servicio.")
+        return _back(service)
+    services.set_custom_shares(service, amounts, request.actor)
+    messages.success(request, "Montos actualizados. El coordinador cubre la diferencia.")
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def manual_payment(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    form = ManualPaymentForm(request.POST, service=service)
+    if form.is_valid():
+        data = form.cleaned_data
+        try:
+            services.record_manual_payment(service, data["contributor"], data["amount"], data["method"], data["reference"], request.user)
+            messages.success(request, f"Pago de {domain.format_mxn(data['amount'])} registrado.")
+        except services.NotAllowed as exc:
+            messages.error(request, str(exc))
+    else:
+        messages.error(request, "Revisa el monto del pago.")
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def service_cancel(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    if service.status in (FuneralService.SETTLED, FuneralService.CANCELLED):
+        messages.error(request, "Este servicio ya está cerrado.")
+    else:
+        services.cancel_service(service, request.actor)
+        messages.success(request, "Servicio cancelado. Ya no se aceptan pagos.")
+    return _back(service)
+
+
+@staff_required
+@require_POST
+def service_sync(request: HttpRequest, pk: int) -> HttpResponse:
+    service = _service(request, pk)
+    found = 0
+    try:
+        for req in service.requests.filter(status=PaymentRequest.PENDING):
+            found += services.sync_request(req)
+    except (PeyError, PeyUnavailable, services.NotAllowed) as exc:
+        messages.error(request, f"No pudimos consultar pey: {exc}")
+        return _back(service)
+    services.refresh_service(service)
+    messages.success(request, f"Sincronizado con pey: {found} pago(s) nuevo(s)." if found else "Sincronizado con pey: sin pagos nuevos.")
+    return _back(service)
+
+
+# ---------------------------------------------------------------- settings & connection
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def settings_page(request: HttpRequest) -> HttpResponse:
+    home = request.home
+    form = HomeSettingsForm(request.POST if request.POST.get("section") == "home" else None, instance=home)
+    package_form = PackageForm(request.POST if request.POST.get("section") == "package" else None)
+    if request.method == "POST":
+        if request.POST.get("section") == "home" and form.is_valid():
+            form.save()
+            messages.success(request, "Datos de la funeraria guardados.")
+            return redirect("settings")
+        if request.POST.get("section") == "package" and package_form.is_valid():
+            data = package_form.cleaned_data
+            Package.objects.create(home=home, name=data["name"], description=data["description"], price_cents=data["price"])
+            messages.success(request, f"Paquete «{data['name']}» agregado.")
+            return redirect("settings")
+    return render(
+        request,
+        "funerals/staff/settings.html",
+        {"form": form, "package_form": package_form, "packages": home.packages.order_by("-active", "price_cents")},
+    )
+
+
+@staff_required
+@require_POST
+def package_toggle(request: HttpRequest, package_id: int) -> HttpResponse:
+    package = get_object_or_404(Package, pk=package_id, home=request.home)
+    package.active = not package.active
+    package.save(update_fields=["active"])
+    return redirect("settings")
+
+
+def _validate_key(api_key: str) -> str:
+    """Returns an error message, or "" when pey accepts the key."""
+    try:
+        PeyClient(api_key, base_url=settings.PEY_BASE_URL).list_transactions()
+    except PeyError as exc:
+        if exc.auth_error:
+            return "pey rechazó la llave. Revisa que sea una API key activa de producción."
+        return f"pey respondió con un error: {exc}"
+    except PeyUnavailable:
+        return "No pudimos comunicarnos con pey. Inténtalo de nuevo."
+    return ""
+
+
+@staff_required
+@require_http_methods(["GET", "POST"])
+def connection(request: HttpRequest) -> HttpResponse:
+    home = request.home
+    form = ConnectionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        api_key = form.cleaned_data["api_key"].strip()
+        secret = form.cleaned_data["webhook_secret"]
+        if api_key:
+            error = _validate_key(api_key)
+            if error:
+                form.add_error("api_key", error)
+            else:
+                home.pey_api_key = api_key
+                home.pey_key_validated_at = None
+        if secret and not form.errors:
+            home.pey_webhook_secret = secret
+        if not form.errors and (api_key or secret):
+            home.save()
+            messages.success(request, "Conexión guardada.")
+            return redirect("connection")
+    test = PaymentRequest.objects.filter(service__home=home, service__is_test=True).order_by("-created_at").first()
+    webhook_url = request.build_absolute_uri(reverse("pey_webhook", args=[home.webhook_token]))
+    return render(request, "funerals/staff/connection.html", {"form": form, "webhook_url": webhook_url, "test": test})
+
+
+@staff_required
+@require_POST
+def connection_test(request: HttpRequest) -> HttpResponse:
+    try:
+        req = services.start_connection_test(request.home)
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        messages.error(request, str(exc))
+        return redirect("connection")
+    return render(request, "funerals/staff/partials/connection_test.html", _test_context(req))
+
+
+def _test_context(req: PaymentRequest | None) -> dict:
+    if req is None:
+        return {"test": None}
+    return {"test": req, "svg": presenters.qr_svg(req.qr_string, "QR de prueba por 1 peso") if req.qr_string else ""}
+
+
+@staff_required
+@require_GET
+def connection_test_status(request: HttpRequest) -> HttpResponse:
+    req = PaymentRequest.objects.filter(service__home=request.home, service__is_test=True).order_by("-created_at").first()
+    if req and req.status == PaymentRequest.PENDING:
+        services.refresh_service(req.service)
+        req.refresh_from_db()
+    return render(request, "funerals/staff/partials/connection_test.html", _test_context(req))
+
+
+@staff_required
+@require_POST
+def reconcile(request: HttpRequest) -> HttpResponse:
+    try:
+        stats = services.reconcile(request.home, since=timezone.now() - timedelta(days=7))
+    except (PeyError, PeyUnavailable, services.NotAllowed) as exc:
+        messages.error(request, f"No pudimos conciliar: {exc}")
+    else:
+        messages.success(
+            request,
+            f"Conciliación lista: {stats['imported']} pago(s) recuperado(s) de {stats['seen']} revisado(s)."
+            + (f" {stats['unmatched']} no corresponden a ningún servicio." if stats["unmatched"] else ""),
+        )
+    return redirect("dashboard")

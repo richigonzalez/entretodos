@@ -1,0 +1,15 @@
+{% extends "registration/auth_base.html" %}
+{% block title %}Registrar funeraria | EntreTodos{% endblock %}
+{% block content %}
+<h1>Registra tu funeraria</h1>
+<p class="muted">Después conectas tu cuenta de pey para recibir los pagos con CoDi.</p>
+<form method="post" class="stack" novalidate>
+  {% csrf_token %}
+  {% include "funerals/partials/field.html" with field=form.home_name %}
+  {% include "funerals/partials/field.html" with field=form.full_name %}
+  {% include "funerals/partials/field.html" with field=form.email %}
+  {% include "funerals/partials/field.html" with field=form.password %}
+  <button class="btn btn--primary btn--block" type="submit">Crear cuenta</button>
+</form>
+<p class="auth-alt">¿Ya tienes cuenta? <a href="{% url 'login' %}">Entra</a></p>
+{% endblock %}

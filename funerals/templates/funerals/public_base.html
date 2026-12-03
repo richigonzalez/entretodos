@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body_class %}public{% endblock %}
+{% block body %}
+<header class="public-top">
+  <p class="public-top__home">{{ home.name|default:service.home.name }}</p>
+</header>
+<main id="contenido" class="public-main">
+  {% include "funerals/partials/messages.html" %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="public-foot">
+  {% with h=home|default:service.home %}
+  <p>{{ h.name }}{% if h.phone %}. Dudas: <a href="tel:{{ h.phone }}">{{ h.phone }}</a>{% endif %}</p>
+  {% endwith %}
+  <p>El dinero llega directo a la cuenta de la funeraria por CoDi, procesado por pey. EntreTodos nunca lo recibe.</p>
+</footer>
+{% endblock %}

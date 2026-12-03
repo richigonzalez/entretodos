@@ -1,0 +1,80 @@
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from funerals import presenters, services
+from funerals.crypto import decrypt, encrypt
+from funerals.models import FuneralService
+
+pytestmark = pytest.mark.django_db
+
+
+def test_progress_math():
+    p = presenters.Progress(total_cents=1000, paid_cents=350, deposit_cents=300)
+    assert (p.pct, p.deposit_pct, p.deposit_met, p.pending_cents, p.deposit_missing_cents) == (35, 30, True, 650, 0)
+    empty = presenters.Progress(0, 0, 0)
+    assert (empty.pct, empty.deposit_pct, empty.deposit_met) == (0, 0, False)
+    assert presenters.Progress(100, 500, 10).pct == 100
+
+
+def test_contributor_rows_states(service, pey, staff_user):
+    laura, jorge, marta = (service.contributors.get(name=n) for n in ("Laura Treviño", "Jorge Treviño", "Marta Garza"))
+    services.record_manual_payment(service, laura, laura.share_cents, "cash", "", staff_user)
+    services.record_manual_payment(service, marta, 1000, "cash", "", staff_user)
+    services.request_push(jorge, "Andrea")
+    states = {row.contributor.name: row.state for row in presenters.contributor_rows(service)}
+    assert states == {"Laura Treviño": "paid", "Jorge Treviño": "waiting", "Marta Garza": "partial"}
+    services.set_excused(service.contributors.get(name="Jorge Treviño"), True, "Andrea")
+    rows = {row.contributor.name: row for row in presenters.contributor_rows(service)}
+    assert rows["Jorge Treviño"].state == "excused"
+    assert rows["Jorge Treviño"].state_label == "No coopera"
+
+
+def test_share_message_and_whatsapp_url(service):
+    jorge = service.contributors.get(name="Jorge Treviño")
+    text = presenters.share_message(jorge, "https://x.test/a/tok/")
+    assert text.startswith("Hola Jorge.")
+    assert "$10,000.00" in text
+    url = presenters.whatsapp_url(text, "5500000002")
+    parsed = urlparse(url)
+    assert parsed.netloc == "wa.me"
+    assert parsed.path == "/525500000002"
+    assert parse_qs(parsed.query)["text"] == [text]
+    assert presenters.whatsapp_url("hola", "123").startswith("https://wa.me/?text=")
+
+
+def test_qr_svg_is_inline_and_sizeable():
+    svg = presenters.qr_svg('{"TYP":19}', 'QR "CoDi"')
+    assert svg.startswith("<svg ")
+    assert 'width="' not in svg.split(">")[0]
+    assert 'role="img"' in svg
+    assert "&quot;CoDi&quot;" in svg
+
+
+def test_receipt_pdf(service, staff_user):
+    jorge = service.contributors.get(name="Jorge Treviño")
+    payment = services.record_manual_payment(service, jorge, 1_000_000, "transfer", "SPEI ñandú — 1", staff_user)
+    pdf = presenters.receipt_pdf(payment)
+    assert pdf.startswith(b"%PDF")
+    assert len(pdf) > 1000
+
+
+def test_field_encryption_round_trip_and_tamper():
+    token = encrypt("5500000002")
+    assert "5500000002" not in token
+    assert decrypt(token) == "5500000002"
+    assert decrypt(token[:-4] + "AAAA") == ""
+    assert decrypt("") == ""
+
+
+def test_seed_demo_is_idempotent(db, capsys):
+    from django.core.management import call_command
+
+    call_command("seed_demo")
+    call_command("seed_demo")
+    assert "ya existe" in capsys.readouterr().out
+    call_command("seed_demo", "--reset")
+    demo = FuneralService.objects.get(family_token="demo-familia")
+    assert demo.status == FuneralService.CONFIRMED
+    assert demo.contributors.get(token="demo-aportacion").pending_cents > 0
+    assert FuneralService.objects.filter(status=FuneralService.SETTLED).count() == 1

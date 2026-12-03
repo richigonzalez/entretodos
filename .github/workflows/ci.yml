@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: entretodos
+          POSTGRES_PASSWORD: entretodos
+          POSTGRES_DB: entretodos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U entretodos"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://entretodos:entretodos@localhost:5432/entretodos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt pytest-cov
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python -m pytest --cov=funerals --cov=pey --cov-report=term --cov-fail-under=90
+      - name: Production settings check
+        env:
+          DJANGO_DEBUG: "0"
+          DJANGO_SECRET_KEY: ci-only-${{ github.sha }}-not-a-real-secret-value-0123456789
+        run: python manage.py check --deploy --fail-level WARNING

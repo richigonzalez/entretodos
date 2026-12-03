@@ -1,0 +1,92 @@
+{% extends "funerals/public_base.html" %}
+{% load entretodos %}
+{% block title %}Cooperación para {{ service.deceased_name }}{% endblock %}
+{% block content %}
+{% include "funerals/partials/esquela.html" %}
+
+<section class="together" aria-label="Avance de la familia">
+  {% include "funerals/partials/progress.html" %}
+</section>
+
+<section class="pay-card pay-card--{{ state }}" aria-labelledby="pay-title">
+  {% if state == "paid" %}
+    <div class="pay-card__done">
+      <svg class="pay-card__check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 id="pay-title">Gracias, {% first_name contributor.name %}.</h2>
+      <p>Tu aportación de {{ contributor.paid_cents|mxn }} quedó registrada y ya está en la cuenta de {{ home.name }}.</p>
+      <ul class="receipts">
+        {% for p in payments %}
+        <li><a href="{% url 'receipt' contributor.token p.pk %}">Comprobante {{ p.receipt_number }}</a> <span class="muted">{{ p.amount_cents|mxn }}, {{ p.paid_at|date:"j M H:i"|lower }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% elif state == "excused" %}
+    <h2 id="pay-title">No tienes un monto asignado</h2>
+    <p>La familia acordó que no cooperes en este servicio. Si quieres aportar, habla con {{ service.coordinator.name|default:"quien coordina" }}.</p>
+  {% elif state == "closed" %}
+    <h2 id="pay-title">Este servicio ya no recibe pagos</h2>
+    <p>Si tienes dudas, comunícate con {{ home.name }}.</p>
+  {% else %}
+    <p class="pay-card__hello" id="pay-title">{% first_name contributor.name %}, tu parte es</p>
+    <p class="pay-card__amount">{{ pending_cents|mxn }}</p>
+    {% if contributor.paid_cents %}<p class="pay-card__sub">Ya aportaste {{ contributor.paid_cents|mxn }}. Esto es lo que falta.</p>{% endif %}
+
+    {% if card_return %}
+      <p class="callout">Estamos confirmando tu pago con tarjeta. Esta página se actualiza sola.</p>
+    {% endif %}
+
+    {% if state == "waiting" %}
+      <div class="waiting" role="status">
+        <span class="waiting__pulse" aria-hidden="true"></span>
+        <div>
+          <p><strong>Abre la app de tu banco.</strong> Te enviamos una solicitud de cobro CoDi al celular {{ contributor.phone_masked }}. Autorízala y esta página se actualizará sola.</p>
+          <p class="muted">La solicitud vence a las {{ live_push.expires_at|time:"H:i" }} h. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
+        </div>
+      </div>
+    {% else %}
+      <form class="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
+        {% csrf_token %}
+        {% if contributor.phone_last4 %}
+          <button class="btn btn--primary btn--block" type="submit">Enviar el cobro a mi app del banco</button>
+          <p class="hint">Llegará al celular {{ contributor.phone_masked }}. <button type="button" class="linklike" data-reveal="phone-change" aria-expanded="false" aria-controls="phone-change">Usar otro número</button></p>
+          <div id="phone-change" class="field" hidden>
+            <label for="id_phone">Otro celular</label>
+            {{ push_form.phone }}
+          </div>
+        {% else %}
+          <div class="field">
+            <label for="id_phone">Tu celular</label>
+            {{ push_form.phone }}
+            <p class="hint">Te llegará una solicitud de CoDi en la app de tu banco para que la autorices.</p>
+          </div>
+          <button class="btn btn--primary btn--block" type="submit">Enviar el cobro a mi app del banco</button>
+        {% endif %}
+      </form>
+    {% endif %}
+
+    <div class="pay-alt">
+      <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
+      {% if home.allow_card %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
+    </div>
+    <div id="qr-slot" class="qr-slot" aria-live="polite"></div>
+  {% endif %}
+</section>
+
+{% if state == "open" or state == "waiting" or card_return %}
+<div hidden hx-get="{% url 'contributor_status' contributor.token %}?v={{ version }}" hx-trigger="every {% if state == 'waiting' %}4s{% else %}8s{% endif %}" hx-swap="none"></div>
+{% endif %}
+
+{% if family %}
+<section class="family-list" aria-labelledby="family-title">
+  <h2 id="family-title">La familia</h2>
+  <ul>
+    {% for row in family %}{% if row.state != "excused" %}
+    <li class="family-list__item family-list__item--{{ row.state }}">
+      <span>{{ row.contributor.name }}{% if row.contributor.relationship %} <span class="muted">({{ row.contributor.relationship }})</span>{% endif %}</span>
+      <span class="family-list__state">{% if row.state == "paid" %}Ya cooperó{% elif row.paid_cents %}Cooperó una parte{% else %}Pendiente{% endif %}{% if service.show_amounts_to_family and row.paid_cents %}, {{ row.paid_cents|mxn_short }}{% endif %}</span>
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

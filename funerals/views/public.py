@@ -1,0 +1,225 @@
+"""Pages without login: landing, signup, the family coordinator page and each contributor's page.
+
+Family and contributor pages are reached through unguessable tokens shared by WhatsApp.
+"""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model, login
+from django.core.cache import cache
+from django.db import transaction
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from .. import presenters, services
+from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
+from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
+from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
+from .common import maybe_refresh
+
+FAMILY_MAX_ATTEMPTS = 5
+FAMILY_LOCK_SECONDS = 15 * 60
+
+
+@require_GET
+def landing(request: HttpRequest) -> HttpResponse:
+    demo = Contributor.objects.filter(token=DEMO_CONTRIBUTOR_TOKEN).select_related("service").first()
+    return render(request, "funerals/landing.html", {"demo": demo})
+
+
+@require_http_methods(["GET", "POST"])
+def signup(request: HttpRequest) -> HttpResponse:
+    if request.user.is_authenticated and hasattr(request.user, "membership"):
+        return redirect("dashboard")
+    form = SignupForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        first, _, last = data["full_name"].strip().partition(" ")
+        with transaction.atomic():
+            user = get_user_model().objects.create_user(
+                username=data["email"], email=data["email"], password=data["password"], first_name=first[:150], last_name=last[:150]
+            )
+            home = FuneralHome.objects.create(name=data["home_name"].strip(), email=data["email"])
+            Membership.objects.create(user=user, home=home, role=Membership.OWNER)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        return redirect("connection")
+    return render(request, "registration/signup.html", {"form": form})
+
+
+# ---------------------------------------------------------------- contributor page
+
+
+def _contributor(token: str) -> Contributor:
+    contributor = Contributor.objects.select_related("service", "service__home").filter(token=token, service__is_test=False).first()
+    if contributor is None:
+        raise Http404
+    return contributor
+
+
+def _contributor_state(contributor: Contributor) -> dict:
+    service = contributor.service
+    contributor.refresh_from_db()
+    pending = contributor.pending_cents
+    live_push = next(
+        (r for r in contributor.requests.filter(channel=PaymentRequest.PUSH, status=PaymentRequest.PENDING) if r.is_live), None
+    )
+    if contributor.excused and pending == 0:
+        state = "excused"
+    elif contributor.share_cents > 0 and pending == 0:
+        state = "paid"
+    elif not service.is_open:
+        state = "closed"
+    elif live_push:
+        state = "waiting"
+    else:
+        state = "open"
+    payments = list(contributor.payments.order_by("-paid_at"))
+    return {
+        "contributor": contributor,
+        "service": service,
+        "home": service.home,
+        "state": state,
+        "pending_cents": pending,
+        "live_push": live_push,
+        "payments": payments,
+        "progress": presenters.progress_for(service),
+    }
+
+
+@require_GET
+def contributor_page(request: HttpRequest, token: str) -> HttpResponse:
+    contributor = _contributor(token)
+    service = contributor.service
+    maybe_refresh(service)
+    context = _contributor_state(contributor)
+    if service.show_names_to_family:
+        context["family"] = presenters.contributor_rows(service)
+    context["push_form"] = PushForm()
+    context["card_return"] = request.GET.get("pago") == "tarjeta"
+    context["version"] = _state_version(context)
+    return render(request, "funerals/contributor.html", context)
+
+
+def _state_version(context: dict) -> str:
+    return f"{context['state']}-{context['pending_cents']}"
+
+
+@require_GET
+def contributor_status(request: HttpRequest, token: str) -> HttpResponse:
+    """Polled by the page. 204 while nothing changed; otherwise asks htmx to reload the page."""
+    contributor = _contributor(token)
+    maybe_refresh(contributor.service)
+    if _state_version(_contributor_state(contributor)) == request.GET.get("v", ""):
+        return HttpResponse(status=204)
+    response = HttpResponse(status=200)
+    response["HX-Refresh"] = "true"
+    return response
+
+
+@require_POST
+def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
+    contributor = _contributor(token)
+    form = PushForm(request.POST)
+    if form.is_valid():
+        try:
+            services.request_push(contributor, "aportante", phone=form.cleaned_data["phone"] or None)
+        except (services.NotAllowed, services.PaymentServiceDown) as exc:
+            messages.error(request, str(exc))
+    else:
+        messages.error(request, form.errors["phone"][0])
+    return redirect(contributor.get_absolute_url())
+
+
+@require_POST
+def contributor_qr(request: HttpRequest, token: str) -> HttpResponse:
+    contributor = _contributor(token)
+    context: dict = {"contributor": contributor}
+    try:
+        req = services.request_qr(contributor.service, "aportante", contributor=contributor)
+        context.update(req=req, svg=presenters.qr_svg(req.qr_string, f"QR CoDi por {req.amount_cents / 100:.2f} pesos"))
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        context["error"] = str(exc)
+    return render(request, "funerals/partials/qr.html", context)
+
+
+@require_GET
+def contributor_card(request: HttpRequest, token: str) -> HttpResponse:
+    """Creates (or reuses) a pey payment link and sends the payer there."""
+    contributor = _contributor(token)
+    page = request.build_absolute_uri(contributor.get_absolute_url())
+    try:
+        req = services.request_link(contributor, "aportante", success_url=f"{page}?pago=tarjeta", back_url=page)
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        messages.error(request, str(exc))
+        return redirect(contributor.get_absolute_url())
+    return redirect(req.payment_link_url)
+
+
+@require_GET
+def receipt(request: HttpRequest, token: str, payment_id: int) -> HttpResponse:
+    contributor = _contributor(token)
+    payment = get_object_or_404(Payment, pk=payment_id, contributor=contributor)
+    response = HttpResponse(presenters.receipt_pdf(payment), content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="comprobante-{payment.receipt_number}.pdf"'
+    return response
+
+
+# ---------------------------------------------------------------- family coordinator page
+
+
+def _family_session_key(service: FuneralService) -> str:
+    return f"family:{service.pk}"
+
+
+@require_http_methods(["GET", "POST"])
+def family_page(request: HttpRequest, token: str) -> HttpResponse:
+    service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
+    coordinator = service.coordinator()
+    needs_check = bool(coordinator and coordinator.phone_last4) and not request.session.get(_family_session_key(service))
+
+    if needs_check:
+        lock_key = f"family-attempts:{service.pk}"
+        attempts = cache.get(lock_key, 0)
+        form = FamilyAccessForm(request.POST or None)
+        error = ""
+        if attempts >= FAMILY_MAX_ATTEMPTS:
+            error = "Demasiados intentos. Espera 15 minutos o pide el enlace a la funeraria."
+        elif request.method == "POST" and form.is_valid():
+            if form.cleaned_data["last4"] == coordinator.phone_last4:
+                request.session[_family_session_key(service)] = True
+                cache.delete(lock_key)
+                return redirect(service.get_family_url())
+            cache.set(lock_key, attempts + 1, FAMILY_LOCK_SECONDS)
+            error = "Esos dígitos no coinciden con el celular registrado."
+        return render(request, "funerals/family_access.html", {"service": service, "form": form, "error": error}, status=200)
+
+    add_form = ContributorForm(request.POST or None) if service.home.coordinator_can_edit else None
+    if request.method == "POST":
+        if add_form is None or not service.is_open:
+            return redirect(service.get_family_url())
+        if add_form.is_valid():
+            data = add_form.cleaned_data
+            services.add_contributor(service, data["name"], data["relationship"], data["phone"])
+            services.log_activity(service, coordinator.name if coordinator else "Familia", "contributor", f"Se agregó a {data['name']}.")
+            return redirect(service.get_family_url())
+
+    maybe_refresh(service)
+    people = []
+    for row in presenters.contributor_rows(service):
+        url = request.build_absolute_uri(row.contributor.get_absolute_url())
+        people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(presenters.share_message(row.contributor, url))})
+    return render(
+        request,
+        "funerals/family.html",
+        {
+            "service": service,
+            "home": service.home,
+            "coordinator": coordinator,
+            "people": people,
+            "progress": presenters.progress_for(service),
+            "add_form": add_form,
+            "activities": service.activities.all()[:12],
+        },
+    )
