@@ -5,7 +5,11 @@
 <div class="page-head">
   <div>
     <h1>Servicios</h1>
-    <p class="muted">Cobrado este mes: <strong class="num">{{ collected_month|mxn_short }}</strong></p>
+    <p class="summary">
+      {% if counts.activos %}{{ counts.activos }} {% if counts.activos == 1 %}servicio en curso{% else %}servicios en curso{% endif %} con <strong class="num">{{ to_collect|mxn_short }}</strong> por cobrar.{% else %}No hay servicios en curso.{% endif %}
+      Este mes llevas <strong class="num">{{ collected_month|mxn_short }}</strong> cobrados.
+    </p>
+    {% if authorizing %}<p class="summary__live">{% include "funerals/partials/veladora.html" with state="waiting" size="small" %} {{ authorizing }} {% if authorizing == 1 %}familiar está autorizando{% else %}familiares están autorizando{% endif %} un pago en su banco ahora mismo.</p>{% endif %}
   </div>
   <a class="btn btn--primary" href="{% url 'service_new' %}">Nuevo servicio</a>
 </div>
@@ -16,24 +20,27 @@
   <a href="?estado=cancelados"{% if current == "cancelados" %} aria-current="page"{% endif %}>Cancelados <span class="tabs__count">{{ counts.cancelados }}</span></a>
 </nav>
 
-{% if services %}
+{% if rows %}
 <ul class="service-list">
-  {% for s in services %}
+  {% for row in rows %}{% with s=row.service %}
   <li>
     <a class="service-row" href="{{ s.get_absolute_url }}">
       <span class="service-row__name">{{ s.deceased_name }}</span>
-      <span class="service-row__folio">{{ s.folio }}, {{ s.get_service_type_display|lower }}</span>
+      <span class="service-row__folio">{{ s.folio }}, {{ s.get_service_type_display|lower }}, {{ s.created_at|date:"j M"|lower }}</span>
       <span class="chip chip--{{ s.status }}">{{ s.get_status_display }}</span>
       <span class="service-row__meter" aria-hidden="true"><span class="mini"><span class="mini__fill w-{{ s.paid|pct_of:s.total_cents }}"></span></span></span>
-      <span class="service-row__money num">{{ s.paid|mxn_short }} <span class="muted">de {{ s.total_cents|mxn_short }}</span></span>
-      <span class="service-row__people muted">{{ s.people }} {% if s.people == 1 %}persona{% else %}personas{% endif %}</span>
+      <span class="service-row__money"><span class="num">{{ s.paid|mxn_short }}</span> <span class="muted">de {{ s.total_cents|mxn_short }}</span></span>
+      <span class="service-row__people" aria-label="{{ row.label }}">
+        {% for state in row.candles %}{% include "funerals/partials/veladora.html" with state=state size="mini" %}{% endfor %}
+      </span>
     </a>
   </li>
-  {% endfor %}
+  {% endwith %}{% endfor %}
 </ul>
 {% else %}
 <div class="empty">
   {% if current == "activos" %}
+  {% include "funerals/partials/veladora.html" with state="unlit" size="hero" %}
   <h2>Todavía no hay servicios en curso</h2>
   <p>Crea el primero con el costo del servicio y los familiares que van a cooperar. Cada quien recibe su enlace para pagar con CoDi.</p>
   <a class="btn btn--primary" href="{% url 'service_new' %}">Nuevo servicio</a>

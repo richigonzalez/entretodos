@@ -60,6 +60,11 @@ class ContributorRow:
     live_request_channel: str = ""
 
     @property
+    def candle(self) -> str:
+        """Veladora state: lit when they paid, kindling for a partial payment, ember while waiting."""
+        return {"paid": "lit", "partial": "kindling", "waiting": "waiting", "pending": "unlit", "excused": "unlit"}[self.state]
+
+    @property
     def state_label(self) -> str:
         return {
             "paid": "Pagó",
@@ -95,6 +100,33 @@ def contributor_rows(service: FuneralService) -> list[ContributorRow]:
             state = "pending"
         rows.append(ContributorRow(c, p, pending, state, live.get(c.pk, "")))
     return rows
+
+
+def candles(
+    rows: list[ContributorRow], *, me: Contributor | None = None, show_names: bool = True, show_amounts: bool = False
+) -> list[dict]:
+    """One veladora per relative who takes part; names and amounts only when the family allows it."""
+    out = []
+    for row in rows:
+        if row.state == "excused":
+            continue
+        mine = me is not None and row.contributor.pk == me.pk
+        name = ""
+        if mine:
+            name = "Tú"
+        elif show_names:
+            name = row.contributor.name.split()[0]
+        detail = ""
+        if show_amounts and row.paid_cents:
+            detail = domain.format_mxn(row.paid_cents).removesuffix(".00")
+        out.append({"key": row.contributor.pk, "state": row.candle, "name": name, "detail": detail, "mine": mine})
+    return out
+
+
+def candles_label(rows: list[ContributorRow]) -> str:
+    active = [r for r in rows if r.state != "excused"]
+    lit = sum(1 for r in active if r.state == "paid")
+    return f"{lit} de {len(active)} familiares ya cooperaron"
 
 
 def share_message(contributor: Contributor, url: str) -> str:

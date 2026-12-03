@@ -2,15 +2,24 @@
 <html lang="es-MX">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F6F4F8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="{% block theme_color %}#241929{% endblock %}">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'>
   <title>{% block title %}EntreTodos{% endblock %}</title>
+  <meta name="description" content="{% block description %}El gasto funerario dividido entre la familia y cobrado a cada quien con CoDi, directo a la cuenta de la funeraria.{% endblock %}">
+  <meta property="og:site_name" content="EntreTodos">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'funerals/img/og.png' %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  {% block meta %}
+  <meta property="og:title" content="EntreTodos">
+  <meta property="og:description" content="El gasto funerario dividido entre la familia, cobrado con CoDi.">
+  {% endblock %}
+  <link rel="preload" href="{% static 'funerals/fonts/funnel-display-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{% static 'funerals/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="{% static 'funerals/fonts/spectral-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'funerals/css/app.css' %}">
-  <link rel="icon" href="{% static 'funerals/img/flor.svg' %}" type="image/svg+xml">
-  {% block head %}{% endblock %}
+  <link rel="icon" href="{% static 'funerals/img/flama.svg' %}" type="image/svg+xml">
   <script src="{% static 'funerals/htmx.min.js' %}" defer></script>
   <script src="{% static 'funerals/js/app.js' %}" defer></script>
 </head>

@@ -50,12 +50,30 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         .order_by("-created_at")
     )
     counts = {key: base.filter(status__in=statuses).count() for key, statuses in STATUS_FILTERS.items()}
+    rows = []
+    for service in services_qs:
+        people = presenters.contributor_rows(service)
+        candles = [r.candle for r in people if r.state != "excused"]
+        rows.append({"service": service, "candles": candles, "label": presenters.candles_label(people)})
+    active = base.filter(status__in=STATUS_FILTERS["activos"]).annotate(paid=Coalesce(Subquery(paid), 0))
+    to_collect = sum(max(0, s.total_cents - s.paid) for s in active)
+    pending_pushes = PaymentRequest.objects.filter(
+        service__home=home, service__is_test=False, status=PaymentRequest.PENDING, channel=PaymentRequest.PUSH
+    )
+    authorizing = sum(1 for r in pending_pushes if r.is_live)
     month_start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     collected_month = base.aggregate(t=Coalesce(Sum("payments__amount_cents", filter=Q(payments__paid_at__gte=month_start)), 0))["t"]
     return render(
         request,
         "funerals/staff/dashboard.html",
-        {"services": services_qs, "current": current, "counts": counts, "collected_month": collected_month},
+        {
+            "rows": rows,
+            "current": current,
+            "counts": counts,
+            "collected_month": collected_month,
+            "to_collect": to_collect,
+            "authorizing": authorizing,
+        },
     )
 
 
@@ -105,6 +123,8 @@ def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
     return {
         "service": service,
         "people": people,
+        "candles": presenters.candles(rows, show_names=True, show_amounts=True),
+        "candles_label": presenters.candles_label(rows),
         "progress": presenters.progress_for(service),
         "family_url": family_url,
         "family_whatsapp": presenters.whatsapp_url(family_text, coordinator.phone if coordinator else ""),

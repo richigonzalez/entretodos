@@ -108,7 +108,8 @@ def test_dashboard_sums_paid_without_join_inflation(staff_client, service, staff
     body = staff_client.get(reverse("dashboard")).content.decode()
     assert "$20,000" in body
     assert "$60,000" not in body
-    assert "3 personas" in body
+    assert "1 de 3 familiares ya cooperaron" not in body
+    assert "2 de 3 familiares ya cooperaron" in body
 
 
 def test_create_service_from_form(staff_client, home):

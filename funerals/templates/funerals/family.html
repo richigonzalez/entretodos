@@ -4,16 +4,18 @@
 {% block content %}
 {% include "funerals/partials/esquela.html" with compact=True %}
 
-<section class="together" aria-label="Avance de la familia">
+<section class="altar" aria-label="Avance de la familia">
+  {% include "funerals/partials/veladoras.html" %}
   {% include "funerals/partials/progress.html" %}
 </section>
 
-<section class="family-panel" aria-labelledby="share-title">
-  <h2 id="share-title">Manda a cada familiar su enlace</h2>
-  <p class="muted">Cada quien ve solo su parte y paga desde la app de su banco. Aquí ves quién ya cooperó.</p>
+<section class="sheet" aria-labelledby="share-title">
+  <h2 id="share-title" class="sheet__title">Manda a cada familiar su enlace</h2>
+  <p class="muted">Cada quien ve solo su parte y paga desde la app de su banco. Cuando alguien paga, su veladora se enciende.</p>
   <ul class="people">
     {% for p in people %}{% with row=p.row c=p.row.contributor %}
     <li class="person person--{{ row.state }}">
+      {% include "funerals/partials/veladora.html" with state=row.candle size="mini" %}
       <div class="person__who">
         <span class="person__name">{{ c.name }}{% if c.is_coordinator %} <span class="muted">(tú)</span>{% endif %}</span>
         <span class="person__meta">{% if c.relationship %}{{ c.relationship }}, {% endif %}{% if row.state == "excused" %}no coopera{% else %}{{ c.share_cents|mxn_short }}{% endif %}</span>
@@ -32,27 +34,27 @@
     </li>
     {% endwith %}{% endfor %}
   </ul>
-</section>
 
-{% if add_form and service.is_open %}
-<details class="disclosure">
-  <summary>Agregar a otro familiar</summary>
-  <form method="post" class="stack">
-    {% csrf_token %}
-    {% include "funerals/partials/field.html" with field=add_form.name %}
-    {% include "funerals/partials/field.html" with field=add_form.relationship %}
-    {% include "funerals/partials/field.html" with field=add_form.phone %}
-    <p class="hint">Al agregar a alguien, las partes de quienes no han pagado se vuelven a dividir.</p>
-    <button class="btn btn--primary" type="submit">Agregar familiar</button>
-  </form>
-</details>
-{% endif %}
+  {% if add_form and service.is_open %}
+  <details class="disclosure">
+    <summary>Agregar a otro familiar</summary>
+    <form method="post" class="stack">
+      {% csrf_token %}
+      {% include "funerals/partials/field.html" with field=add_form.name %}
+      {% include "funerals/partials/field.html" with field=add_form.relationship %}
+      {% include "funerals/partials/field.html" with field=add_form.phone %}
+      <p class="hint">Al agregar a alguien, las partes de quienes no han pagado se vuelven a dividir.</p>
+      <button class="btn btn--primary" type="submit">Agregar familiar</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
 
 {% if activities %}
 <section class="timeline" aria-labelledby="timeline-title">
   <h2 id="timeline-title">Movimientos</h2>
-  <ol>
-    {% for a in activities %}<li><time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|date:"j M, H:i"|lower }}</time> {{ a.message }}</li>{% endfor %}
+  <ol class="timeline__list">
+    {% for a in activities %}<li><time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|date:"j M, H:i"|lower }}</time><span>{{ a.message }}</span></li>{% endfor %}
   </ol>
 </section>
 {% endif %}

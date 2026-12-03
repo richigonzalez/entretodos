@@ -1,7 +1,7 @@
 {% extends "registration/auth_base.html" %}
 {% block title %}Entrar | EntreTodos{% endblock %}
 {% block content %}
-<h1>Entrar al panel</h1>
+<h1 class="sheet__title">Entrar al panel</h1>
 {% if form.non_field_errors %}<p class="field-error" role="alert">El correo o la contraseña no coinciden.</p>{% endif %}
 <form method="post" class="stack">
   {% csrf_token %}

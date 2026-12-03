@@ -2,8 +2,8 @@
 {% block title %}Acceso para la familia{% endblock %}
 {% block content %}
 {% include "funerals/partials/esquela.html" with compact=True %}
-<section class="pay-card">
-  <h2>Confirma que eres tú</h2>
+<section class="sheet">
+  <h2 class="sheet__title">Confirma que eres tú</h2>
   <p>Este enlace es para quien coordina el pago con la funeraria. Escribe los últimos 4 dígitos de tu celular.</p>
   {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" class="pay-form">
@@ -12,7 +12,7 @@
       <label for="{{ form.last4.id_for_label }}">{{ form.last4.label }}</label>
       {{ form.last4 }}
     </div>
-    <button class="btn btn--primary btn--block" type="submit">Entrar</button>
+    <button class="btn btn--primary btn--block btn--large" type="submit">Entrar</button>
   </form>
 </section>
 {% endblock %}

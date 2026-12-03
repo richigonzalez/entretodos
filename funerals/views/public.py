@@ -23,10 +23,27 @@ FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
 
 
+# Fictional family for the animated example on the landing page (amounts in cents).
+LANDING_STAGE = [
+    ("Laura", 560_000),
+    ("Jorge", 560_000),
+    ("Marta", 560_000),
+    ("Andrés", 420_000),
+    ("Sofía", 350_000),
+    ("Tomás", 350_000),
+]
+
+
 @require_GET
 def landing(request: HttpRequest) -> HttpResponse:
     demo = Contributor.objects.filter(token=DEMO_CONTRIBUTOR_TOKEN).select_related("service").first()
-    return render(request, "funerals/landing.html", {"demo": demo})
+    total = sum(amount for _, amount in LANDING_STAGE)
+    deposit = total * 30 // 100
+    return render(
+        request,
+        "funerals/landing.html",
+        {"demo": demo, "stage": LANDING_STAGE, "stage_total": total, "stage_deposit": deposit, "stage_deposit_pct": 30},
+    )
 
 
 @require_http_methods(["GET", "POST"])
@@ -94,8 +111,11 @@ def contributor_page(request: HttpRequest, token: str) -> HttpResponse:
     service = contributor.service
     maybe_refresh(service)
     context = _contributor_state(contributor)
-    if service.show_names_to_family:
-        context["family"] = presenters.contributor_rows(service)
+    rows = presenters.contributor_rows(service)
+    context["candles"] = presenters.candles(
+        rows, me=contributor, show_names=service.show_names_to_family, show_amounts=service.show_amounts_to_family
+    )
+    context["candles_label"] = presenters.candles_label(rows)
     context["push_form"] = PushForm()
     context["card_return"] = request.GET.get("pago") == "tarjeta"
     context["version"] = _state_version(context)
@@ -207,7 +227,8 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
 
     maybe_refresh(service)
     people = []
-    for row in presenters.contributor_rows(service):
+    rows = presenters.contributor_rows(service)
+    for row in rows:
         url = request.build_absolute_uri(row.contributor.get_absolute_url())
         people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(presenters.share_message(row.contributor, url))})
     return render(
@@ -218,6 +239,8 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
             "home": service.home,
             "coordinator": coordinator,
             "people": people,
+            "candles": presenters.candles(rows, me=coordinator, show_names=True, show_amounts=True),
+            "candles_label": presenters.candles_label(rows),
             "progress": presenters.progress_for(service),
             "add_form": add_form,
             "activities": service.activities.all()[:12],

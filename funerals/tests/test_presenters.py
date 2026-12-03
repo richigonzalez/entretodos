@@ -77,4 +77,6 @@ def test_seed_demo_is_idempotent(db, capsys):
     demo = FuneralService.objects.get(family_token="demo-familia")
     assert demo.status == FuneralService.CONFIRMED
     assert demo.contributors.get(token="demo-aportacion").pending_cents > 0
-    assert FuneralService.objects.filter(status=FuneralService.SETTLED).count() == 1
+    assert FuneralService.objects.filter(status=FuneralService.SETTLED).count() == 2
+    assert FuneralService.objects.filter(status=FuneralService.CANCELLED).count() == 1
+    assert set(FuneralService.objects.values_list("status", flat=True)) == {"draft", "collecting", "confirmed", "settled", "cancelled"}

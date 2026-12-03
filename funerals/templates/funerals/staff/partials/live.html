@@ -1,6 +1,9 @@
 {% load entretodos %}
 <div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}5s{% else %}20s{% endif %}" hx-swap="outerHTML">
-  {% include "funerals/partials/progress.html" %}
+  <div class="live__altar">
+    {% include "funerals/partials/veladoras.html" %}
+    {% include "funerals/partials/progress.html" %}
+  </div>
 
   <table class="people-table">
     <caption class="visually-hidden">Familiares y su parte</caption>
@@ -11,8 +14,13 @@
       {% for p in people %}{% with row=p.row c=p.row.contributor %}
       <tr class="people-table__row--{{ row.state }}">
         <th scope="row">
+          <div class="people-table__who">
+          {% include "funerals/partials/veladora.html" with state=row.candle size="mini" %}
+          <span>
           <span class="person__name">{{ c.name }}</span>
           <span class="person__meta">{% if c.is_coordinator %}Coordina{% if c.relationship %}, {% endif %}{% endif %}{{ c.relationship }}{% if c.phone_last4 %} <span class="muted">{{ c.phone_masked }}</span>{% endif %}</span>
+          </span>
+          </div>
         </th>
         <td class="num">{% if row.state == "excused" %}<span class="muted">—</span>{% else %}{{ c.share_cents|mxn }}{% endif %}</td>
         <td class="num">{{ row.paid_cents|mxn }}</td>

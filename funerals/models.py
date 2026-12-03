@@ -114,6 +114,7 @@ class FuneralService(models.Model):
     TYPES = [
         ("cremacion", "Cremación"),
         ("inhumacion", "Inhumación"),
+        ("velacion", "Velación"),
         ("traslado", "Traslado"),
         ("otro", "Otro"),
     ]
@@ -344,3 +345,14 @@ class Activity(models.Model):
 
     def __str__(self) -> str:
         return self.message
+
+
+class SeedMarker(models.Model):
+    """Records which version of fixture data (the demo) is loaded, so deploys reseed only when it changes."""
+
+    name = models.CharField(max_length=40, unique=True)
+    version = models.PositiveIntegerField()
+    applied_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"{self.name} v{self.version}"

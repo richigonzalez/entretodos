@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Página no encontrada | EntreTodos{% endblock %}
+{% block body_class %}noche auth{% endblock %}
+{% block body %}
+<main id="contenido" class="auth-main lost">
+  <a class="wordmark" href="/">EntreTodos</a>
+  <div class="auth-candle">{% include "funerals/partials/veladora.html" with state="unlit" size="hero" %}</div>
+  <h1 class="lost__title">Esta página no existe.</h1>
+  <p>Si te llegó un enlace de la funeraria, revisa que esté completo o pídeles que te lo vuelvan a mandar.</p>
+  <a class="btn btn--ghost" href="/">Ir al inicio</a>
+</main>
+{% endblock %}

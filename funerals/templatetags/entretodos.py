@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from django import template
+from django.utils import timezone
+from django.utils.formats import date_format
 
 from .. import domain
 
@@ -34,3 +36,25 @@ def pct_of(part: int | None, whole: int | None) -> int:
 @register.simple_tag
 def first_name(name: str) -> str:
     return (name or "").split()[0] if name else ""
+
+
+@register.filter
+def phone(value: str | None) -> str:
+    """10-digit Mexican number → "55 1234 5678"; anything else is returned unchanged."""
+    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
+    if len(digits) != 10:
+        return value or ""
+    split = 2 if digits[:2] in {"55", "33", "81"} else 3
+    return f"{digits[:split]} {digits[split:6]} {digits[6:]}"
+
+
+@register.filter
+def when(value) -> str:
+    """ "a las 18:30 h" for today, "el 9 de diciembre a las 18:30 h" otherwise (local time)."""
+    if not value:
+        return ""
+    local = timezone.localtime(value)
+    hour = local.strftime("%H:%M")
+    if local.date() == timezone.localdate():
+        return f"a las {hour} h"
+    return f"el {date_format(local, 'j \\d\\e F').lower()} a las {hour} h"

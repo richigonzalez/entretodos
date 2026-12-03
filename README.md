@@ -13,6 +13,10 @@ Proyecto para Hackatón México 2026. La especificación completa está en [`SPE
 - Si un webhook no llega, la app consulta pey (`GET /transaction/{id}`, `GET /transaction/codi/qr/{id}`, `GET /payment-link/{id}`) al abrir la página y un cron diario concilia con `GET /transaction/api-key`.
 - EntreTodos nunca toca el dinero: cada funeraria conecta su propia API key de pey y los pagos se depositan en su CLABE.
 
+## Diseño
+
+Sistema visual "Veladoras" ([`docs/DESIGN.md`](docs/DESIGN.md)): cada familiar es una veladora que se enciende cuando paga. Páginas de la familia en "noche" (morado luto), panel de la funeraria en claro, Funnel Display + Atkinson Hyperlegible Next, animaciones solo en CSS/JS propio (respetan `prefers-reduced-motion`) y CSP estricta sin estilos en línea.
+
 ## Stack
 
 Django 5.2 + HTMX, Postgres, httpx, Standard Webhooks. Desplegado en Vercel (función Python + Neon Postgres + Vercel Cron).
@@ -39,6 +43,8 @@ python manage.py runserver
 ```
 
 Demo local: `http://127.0.0.1:8000/a/demo-aportacion/` (familiar), `/f/demo-familia/` (coordinadora, últimos dígitos `0001`), panel con `demo@entretodos.mx`.
+
+La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Se recarga sola en cada deploy cuando cambia `DEMO_VERSION` y conserva la conexión con pey de la funeraria demo.
 
 ## Pruebas y calidad
 

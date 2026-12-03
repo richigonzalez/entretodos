@@ -1,0 +1,10 @@
+{# candles: list of dicts with key, state, name, detail, mine #}
+<ul class="veladoras{% if candles|length > 6 %} veladoras--many{% endif %}" aria-label="{{ candles_label }}">
+  {% for c in candles %}
+  <li class="veladoras__item">
+    {% include "funerals/partials/veladora.html" with state=c.state mine=c.mine key=c.key %}
+    {% if c.name %}<span class="veladoras__name">{{ c.name }}</span>{% endif %}
+    {% if c.detail %}<span class="veladoras__detail">{{ c.detail }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>

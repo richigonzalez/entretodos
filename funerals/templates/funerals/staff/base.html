@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block body_class %}staff{% endblock %}
 {% block body %}
-{% with current=request.resolver_match.url_name %}
+{% with nav=request.resolver_match.url_name %}
 <header class="bar">
   <a class="wordmark" href="{% url 'dashboard' %}">EntreTodos</a>
   {% if home %}<span class="bar__home">{{ home.name }}</span>{% endif %}
   <nav class="bar__nav" aria-label="Principal">
-    <a href="{% url 'dashboard' %}"{% if current == "dashboard" or current == "service_detail" or current == "service_new" %} aria-current="page"{% endif %}>Servicios</a>
-    <a href="{% url 'connection' %}"{% if current == "connection" %} aria-current="page"{% endif %}>Conexión con pey</a>
-    <a href="{% url 'settings' %}"{% if current == "settings" %} aria-current="page"{% endif %}>Ajustes</a>
+    <a href="{% url 'dashboard' %}"{% if nav == "dashboard" or nav == "service_detail" or nav == "service_new" %} aria-current="page"{% endif %}>Servicios</a>
+    <a href="{% url 'connection' %}"{% if nav == "connection" %} aria-current="page"{% endif %}>Conexión con pey</a>
+    <a href="{% url 'settings' %}"{% if nav == "settings" %} aria-current="page"{% endif %}>Ajustes</a>
     <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="linklike" type="submit">Salir</button></form>
   </nav>
 </header>
-{% if home and home.connection_state == "disconnected" and current != "connection" %}
+{% if home and home.connection_state == "disconnected" and nav != "connection" %}
 <p class="banner">Para cobrar con CoDi, conecta la cuenta de pey de la funeraria. <a href="{% url 'connection' %}">Conectar ahora</a></p>
-{% elif home and home.connection_state == "unverified" and current != "connection" %}
+{% elif home and home.connection_state == "unverified" and nav != "connection" %}
 <p class="banner banner--soft">Falta verificar el aviso de pagos (webhook). <a href="{% url 'connection' %}">Terminar la conexión</a></p>
 {% endif %}
 <main id="contenido" class="staff-main">

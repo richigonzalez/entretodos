@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block body_class %}auth{% endblock %}
+{% block body_class %}noche auth{% endblock %}
 {% block body %}
 <main id="contenido" class="auth-main">
   <a class="wordmark" href="{% url 'home' %}">EntreTodos</a>
-  <div class="auth-card">
+  <div class="auth-candle">{% include "funerals/partials/veladora.html" with state="lit" size="hero" %}</div>
+  <div class="sheet auth-card">
     {% block content %}{% endblock %}
   </div>
 </main>
