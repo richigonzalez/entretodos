@@ -29,6 +29,7 @@ PUSH_DAILY_LIMIT = 3
 EXPIRY_GRACE = timedelta(seconds=60)
 RESYNC_AFTER = timedelta(seconds=30)
 DEMO_REF_PREFIX = "demo-"
+TEST_CHARGE_CENTS = 1
 
 
 class NotAllowed(Exception):
@@ -562,20 +563,32 @@ def reconcile(home: FuneralHome, since: datetime, max_pages: int = 10) -> dict[s
 
 
 def start_connection_test(home: FuneralHome) -> PaymentRequest:
-    """$1.00 QR the funeral home pays to itself to verify key, webhook and bank account end to end."""
+    """One-centavo QR the funeral home pays to itself to verify key, webhook and bank account end to end.
+
+    pey has no sandbox: tests run in production with real money, and it recommends $0.01.
+    """
     service, _ = FuneralService.objects.get_or_create(
         home=home,
         folio="PRUEBA",
-        defaults={"deceased_name": "Prueba de conexión", "total_cents": 100, "deposit_required_cents": 100, "is_test": True},
+        defaults={
+            "deceased_name": "Prueba de conexión",
+            "total_cents": TEST_CHARGE_CENTS,
+            "deposit_required_cents": TEST_CHARGE_CENTS,
+            "is_test": True,
+        },
     )
     service.status = FuneralService.COLLECTING
     service.save(update_fields=["status"])
     service.requests.filter(status=PaymentRequest.PENDING).update(status=PaymentRequest.SUPERSEDED)
     client = client_for(home)
-    req = _new_request(service, None, PaymentRequest.QR, 100, "prueba")
+    req = _new_request(service, None, PaymentRequest.QR, TEST_CHARGE_CENTS, "prueba")
     try:
         result = client.create_qr(
-            amount_cents=100, concept="Prueba de conexion EntreTodos", num_ref=req.num_ref, expiration_seconds=600, metadata=_metadata(req)
+            amount_cents=TEST_CHARGE_CENTS,
+            concept="Prueba de conexion EntreTodos",
+            num_ref=req.num_ref,
+            expiration_seconds=600,
+            metadata=_metadata(req),
         )
     except (PeyError, PeyUnavailable) as exc:
         raise _fail(req, exc) from exc

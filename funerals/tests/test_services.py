@@ -391,8 +391,8 @@ def test_reconcile_imports_missing_and_counts_unmatched(service, pey):
 def test_connection_test_marks_home_validated_without_emails(home, pey, staff_user):
     req = services.start_connection_test(home)
     assert req.service.is_test
-    assert pey.calls_to("POST", "/codi/qr")[0]["amount"] == 1.0
-    services.record_payment(home, event_for(req, 100))
+    assert pey.calls_to("POST", "/codi/qr")[0]["amount"] == 0.01
+    services.record_payment(home, event_for(req, 1))
     home.refresh_from_db()
     assert home.pey_key_validated_at is not None
     assert mail.outbox == []

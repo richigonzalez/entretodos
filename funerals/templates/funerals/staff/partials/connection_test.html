@@ -4,7 +4,7 @@
   {% elif test.status == "pending" and test.is_live and svg %}
     <figure class="qr qr--small" hx-get="{% url 'connection_test_status' %}" hx-trigger="every 4s" hx-target="#test-slot">
       {{ svg|safe }}
-      <figcaption>QR por $1.00. Vence a las {{ test.expires_at|time:"H:i" }} h. Esperando el pago…</figcaption>
+      <figcaption>QR por $0.01. Vence a las {{ test.expires_at|time:"H:i" }} h. Esperando el pago…</figcaption>
     </figure>
   {% elif test.status == "failed" %}
     <p class="field-error">La prueba falló: {{ test.error_message }}</p>

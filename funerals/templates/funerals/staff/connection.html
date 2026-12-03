@@ -21,7 +21,7 @@
     {% if home.last_webhook_at %}<p class="ok">Último aviso recibido el {{ home.last_webhook_at|date:"j \d\e F, H:i"|lower }}&nbsp;h.</p>{% endif %}
   </li>
   <li class="step{% if home.pey_key_validated_at %} step--done{% endif %}">
-    <h2>Haz un pago de prueba de $1</h2>
+    <h2>Haz un pago de prueba de un centavo</h2>
     <p>Escanea el QR con la app de tu banco. Si el pago aparece aquí, todo quedó listo.</p>
     {% if home.pey_key_validated_at %}<p class="ok">Prueba completada el {{ home.pey_key_validated_at|date:"j \d\e F"|lower }}.</p>{% endif %}
   </li>

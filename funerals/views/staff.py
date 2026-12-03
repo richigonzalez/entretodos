@@ -366,7 +366,7 @@ def connection_test(request: HttpRequest) -> HttpResponse:
 def _test_context(req: PaymentRequest | None) -> dict:
     if req is None:
         return {"test": None}
-    return {"test": req, "svg": presenters.qr_svg(req.qr_string, "QR de prueba por 1 peso") if req.qr_string else ""}
+    return {"test": req, "svg": presenters.qr_svg(req.qr_string, "QR de prueba por 1 centavo") if req.qr_string else ""}
 
 
 @staff_required
