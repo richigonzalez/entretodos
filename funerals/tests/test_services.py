@@ -398,3 +398,11 @@ def test_connection_test_marks_home_validated_without_emails(home, pey, staff_us
     assert mail.outbox == []
     again = services.start_connection_test(home)
     assert again.service_id == req.service_id
+
+
+def test_demo_requests_are_never_synced_with_pey(service, pey):
+    req = PaymentRequest.objects.create(
+        service=service, channel=PaymentRequest.PUSH, amount_cents=100, concept="x", num_ref="1", pey_transaction_id="demo-pending-1"
+    )
+    assert services.sync_request(req) == 0
+    assert pey.calls == []

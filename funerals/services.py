@@ -28,6 +28,7 @@ PUSH_COOLDOWN = timedelta(minutes=10)
 PUSH_DAILY_LIMIT = 3
 EXPIRY_GRACE = timedelta(seconds=60)
 RESYNC_AFTER = timedelta(seconds=30)
+DEMO_REF_PREFIX = "demo-"
 
 
 class NotAllowed(Exception):
@@ -483,6 +484,8 @@ def record_manual_payment(
 def sync_request(req: PaymentRequest, client: PeyClient | None = None) -> int:
     """Pulls payments for one request from pey. Returns how many new payments were recorded."""
     home = req.service.home
+    if any(ref.startswith(DEMO_REF_PREFIX) for ref in (req.pey_transaction_id, req.pey_qr_id, req.pey_payment_link_id) if ref):
+        return 0  # fictional demo data: pey has never seen these ids
     client = client or client_for(home)
     events: list[PaymentEvent] = []
     if req.channel == PaymentRequest.PUSH and req.pey_transaction_id:

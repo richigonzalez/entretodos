@@ -258,8 +258,17 @@ def test_connection_rejects_invalid_key_and_secret(staff_client, home, pey):
     pey.on("GET", "/transaction/api-key", (401, {"error": {"type": "FORBIDDEN", "message": "bad key"}}))
     response = staff_client.post(reverse("connection"), {"api_key": "sk_bad", "webhook_secret": ""})
     assert "rechazó la llave" in response.content.decode()
-    response = staff_client.post(reverse("connection"), {"api_key": "", "webhook_secret": "abc"})
-    assert "empieza con «whsec_»" in response.content.decode()
+    response = staff_client.post(reverse("connection"), {"api_key": "", "webhook_secret": "no es base64 !!"})
+    assert "no parece el secreto" in response.content.decode()
+
+
+def test_connection_accepts_secret_without_prefix(staff_client, home, pey):
+    import base64
+
+    raw = base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    staff_client.post(reverse("connection"), {"api_key": "", "webhook_secret": raw})
+    home.refresh_from_db()
+    assert home.pey_webhook_secret == raw
     home.refresh_from_db()
     assert home.pey_api_key == "sk_test_home"
 

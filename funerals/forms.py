@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Any
 
 from django import forms
@@ -224,11 +226,18 @@ class ConnectionForm(forms.Form):
     webhook_secret = forms.CharField(
         label="Secreto del webhook",
         required=False,
-        widget=forms.PasswordInput(attrs={"autocomplete": "off", "placeholder": "whsec_…"}, render_value=False),
+        widget=forms.PasswordInput(attrs={"autocomplete": "off", "placeholder": "Pega el secreto que muestra pey"}, render_value=False),
     )
 
     def clean_webhook_secret(self) -> str:
+        """pey signs with Standard Webhooks; the secret is base64, usually prefixed with "whsec_"."""
         secret = self.cleaned_data.get("webhook_secret", "").strip()
-        if secret and not secret.startswith("whsec_"):
-            raise forms.ValidationError("El secreto empieza con «whsec_». Cópialo completo desde el portal de pey.")
+        if not secret:
+            return ""
+        try:
+            key = base64.b64decode(secret.removeprefix("whsec_"), validate=True)
+        except (binascii.Error, ValueError):
+            key = b""
+        if len(key) < 16:
+            raise forms.ValidationError("Ese no parece el secreto del webhook. Cópialo completo desde el portal de pey.")
         return secret
