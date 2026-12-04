@@ -1,4 +1,4 @@
-"""Pure business rules: money parsing, splits, allocation and service status.
+"""Pure business rules: money parsing, suggested amounts, overflow and service status.
 
 No database or network access here, so every rule is unit-tested in isolation.
 """
@@ -86,62 +86,78 @@ class Member:
     custom_share_cents: int | None = None
 
 
-def compute_shares(total_cents: int, members: list[Member], mode: str = "equal") -> dict[int, int]:
-    """Returns each member's share.
+def base_shares(total_cents: int, members: list[Member], mode: str) -> dict[int, int]:
+    """What each member would be asked for if nobody had given anything yet."""
+    active = [m for m in members if not m.excused]
+    base = {m.id: 0 for m in members}
+    if not active:
+        return base
+    coordinator = next((m for m in active if m.is_coordinator), None)
+    if mode == "custom":
+        others = 0
+        for m in active:
+            if m is not coordinator:
+                base[m.id] = max(0, m.custom_share_cents or 0)
+                others += base[m.id]
+        if coordinator:
+            base[coordinator.id] = max(0, total_cents - others)
+        return base
+    each, leftover = divmod(max(0, total_cents), len(active))
+    for m in active:
+        base[m.id] = each
+    base[(coordinator or active[0]).id] += leftover
+    return base
 
-    equal  — the amount is split evenly among members who are not excused; leftover cents go
-             to the coordinator. Members who already paid their full share keep it unchanged.
-    custom — every member keeps their custom amount; the coordinator absorbs the difference.
-    Excused members owe only what they already paid.
+
+def compute_shares(total_cents: int, members: list[Member], mode: str = "equal", collected_cents: int = 0) -> dict[int, int]:
+    """Returns what is suggested to each member ("lo sugerido"); nobody is bound by it.
+
+    equal  — the total split evenly among members who are not excused; leftover cents go to the
+             coordinator.
+    custom — each member's custom amount; the coordinator is suggested whatever completes the total.
+    Members who already gave something are done: they keep the suggestion they had, whatever they
+    gave. Money already collected from anyone (someone who gave more than suggested, or people
+    outside the family) lowers what is suggested to those who have not given yet. A shortfall is
+    never pushed onto them: a suggestion never rises above its base. Excused members are suggested
+    nothing.
     """
     if not members:
         return {}
+    base = base_shares(total_cents, members, mode)
     shares: dict[int, int] = {}
-
-    if mode == "custom":
-        others = 0
-        for m in members:
-            if m.is_coordinator:
-                continue
-            share = m.paid_cents if m.excused else max(0, m.custom_share_cents or 0)
-            shares[m.id] = share
-            others += share
-        for m in members:
-            if m.is_coordinator:
-                shares[m.id] = max(0, total_cents - others)
+    open_members: list[Member] = []
+    for m in members:
+        if m.paid_cents > 0:
+            keep = m.current_share_cents if m.current_share_cents > 0 and not m.excused else m.paid_cents
+            shares[m.id] = keep
+        elif m.excused:
+            shares[m.id] = 0
+        else:
+            open_members.append(m)
+    open_base = sum(base[m.id] for m in open_members)
+    target = min(max(0, total_cents - collected_cents), open_base)
+    if not open_members or open_base == 0:
+        for m in open_members:
+            shares[m.id] = 0
         return shares
-
-    locked = [m for m in members if not m.excused and m.current_share_cents > 0 and m.paid_cents >= m.current_share_cents]
-    excused = [m for m in members if m.excused]
-    open_members = [m for m in members if m not in locked and m not in excused]
-
-    committed = sum(m.current_share_cents for m in locked) + sum(m.paid_cents for m in excused)
-    for m in locked:
-        shares[m.id] = m.current_share_cents
-    for m in excused:
-        shares[m.id] = m.paid_cents
-
-    remaining = max(0, total_cents - committed)
-    if not open_members:
-        if remaining and locked:
-            # Everyone paid but the total grew: the coordinator takes the difference.
-            target = next((m for m in locked if m.is_coordinator), locked[0])
-            shares[target.id] += remaining
-        return shares
-
-    base, leftover = divmod(remaining, len(open_members))
+    given = 0
     for m in open_members:
-        shares[m.id] = base
+        shares[m.id] = base[m.id] * target // open_base
+        given += shares[m.id]
     receiver = next((m for m in open_members if m.is_coordinator), open_members[0])
-    shares[receiver.id] += leftover
+    shares[receiver.id] += target - given
     return shares
 
 
-def allocate(amount_cents: int, share_cents: int, already_applied_cents: int) -> tuple[int, int]:
-    """Splits a payment into the part that covers the member's share and the excess."""
-    pending = max(0, share_cents - already_applied_cents)
-    applied = min(amount_cents, pending)
-    return applied, amount_cents - applied
+def split_overflow(amount_cents: int, collected_before_cents: int, total_cents: int) -> tuple[int, int]:
+    """Splits a payment into what still counts toward the service and what went over its total.
+
+    The money lands in the funeral home's account for one bill, so anything above the total is
+    flagged for the funeral home to return or credit.
+    """
+    room = max(0, total_cents - collected_before_cents)
+    counted = min(max(0, amount_cents), room)
+    return counted, amount_cents - counted
 
 
 def next_status(current: str, total_cents: int, deposit_cents: int, paid_cents: int) -> str:

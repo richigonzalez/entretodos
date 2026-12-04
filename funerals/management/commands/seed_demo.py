@@ -32,14 +32,16 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 5
+DEMO_VERSION = 7
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
 DEMO_FAMILY_TOKEN = "demo-familia"  # noqa: S105
 DEMO_CONTRIBUTOR_TOKEN = "demo-aportacion"  # noqa: S105
+DEMO_GUEST_TOKEN = "demo"  # noqa: S105 - cooperation link and wake-room screen
 # The jury's service charges for real: one peso per person, paid with CoDi into the demo home's account.
 JURY_FAMILY_TOKEN = "jurado"  # noqa: S105
+JURY_GUEST_TOKEN = "jurado"  # noqa: S105 - a different field from the family token
 JURY_SHARE_CENTS = 100
 JURY_PEOPLE = [
     ("Ofelia Ramos", "hija"),
@@ -170,6 +172,40 @@ class Seeder:
         self._move(payment, hours_ago)
         return payment
 
+    def sala(self, service: FuneralService, cents: int, hours_ago: float = 0) -> Payment:
+        """Someone scanned the wake-room screen and typed this amount in their banking app."""
+        self.mark = timezone.now()
+        self.counter += 1
+        req = PaymentRequest.objects.create(
+            service=service,
+            channel=PaymentRequest.QR,
+            amount_cents=0,
+            concept=domain.concept(self.home.name, service.folio),
+            num_ref=domain.num_ref(self.counter),
+            created_by=services.SALA,
+            pey_qr_id=f"demo-sala-{self.counter}",
+            expires_at=self.now + timedelta(hours=1),
+        )
+        paid_at = self.now - timedelta(hours=hours_ago)
+        event = PaymentEvent(
+            transaction_id=f"demo-txn-{secrets.token_hex(6)}",
+            source="qr",
+            base_cents=cents,
+            fee_cents=0,
+            gross_cents=cents,
+            method="CODI",
+            date_paid=int(paid_at.timestamp()),
+            pey_ref=req.pey_qr_id,
+            tracking_key=f"DEMO{secrets.randbelow(10**10):010d}",
+            num_ref=req.num_ref,
+            payer_clabe=f"00000000000000{secrets.randbelow(10**4):04d}",
+            payer_bank="DEMO",
+            metadata={"et_request": str(req.pk)},
+        )
+        payment = services.record_payment(self.home, event)
+        self._move(payment, hours_ago)
+        return payment
+
     def waiting_push(self, service: FuneralService, who: str, minutes_ago: int = 4) -> PaymentRequest:
         contributor = self.at(service, who)
         self.counter += 1
@@ -272,7 +308,9 @@ class Command(BaseCommand):
             wake=("Capilla 2, Funerales San Ángel", evening),
             notes="Gracias por acompañarnos. Entre todos es más ligero.",
         )
-        FuneralService.objects.filter(pk=main.pk).update(family_token=DEMO_FAMILY_TOKEN)
+        FuneralService.objects.filter(pk=main.pk).update(
+            family_token=DEMO_FAMILY_TOKEN, guest_token=DEMO_GUEST_TOKEN, settle_by_at=evening + timedelta(hours=16)
+        )
         main.refresh_from_db()
         tokens = {"Laura Treviño": "demo-coordinadora", "Jorge Treviño": DEMO_CONTRIBUTOR_TOKEN, "Marta Garza": "demo-marta"}
         for name, token in tokens.items():
@@ -283,6 +321,13 @@ class Command(BaseCommand):
         seed.codi(main, "Marta Garza", share, PaymentRequest.PUSH, hours_ago=3)
         seed.codi(main, "Tomás Garza", share, PaymentRequest.LINK, hours_ago=2)
         seed.codi(main, "Sofía Treviño", 200_000, PaymentRequest.QR, hours_ago=1)
+        # People outside the family: by link with their name and words, and at the wake-room screen.
+        services.add_guest(main, "Patricia Ríos", 100_000, "Rosa María siempre nos recibió con un café. Un abrazo a toda la familia.")
+        seed.codi(main, "Patricia Ríos", 100_000, PaymentRequest.PUSH, hours_ago=0.8)
+        services.add_guest(main, "Compañeros de trabajo de Jorge", 250_000, "Con cariño, de parte de todo el equipo.")
+        seed.codi(main, "Compañeros de trabajo de Jorge", 250_000, PaymentRequest.QR, hours_ago=0.6)
+        seed.sala(main, 60_000, hours_ago=0.4)
+        seed.sala(main, 40_000, hours_ago=0.2)
         seed.waiting_push(main, "Andrés Treviño")
 
         # 2. Just started: links sent, first CoDi request pending.
@@ -377,12 +422,12 @@ class Command(BaseCommand):
             Person(*JURY_PEOPLE[0]),
             [Person(name, relationship) for name, relationship in JURY_PEOPLE[1:]],
             wake=("Capilla 3, Funerales San Ángel", evening + timedelta(hours=1)),
-            notes="Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi.",
+            notes="Servicio de prueba para el jurado: a cada quien se le sugiere $1.00 y se cobra de verdad con CoDi.",
             demo=False,
             deadline=False,  # it stays open for the whole judging period
         )
         FuneralService.objects.filter(pk=jury.pk).update(
-            family_token=JURY_FAMILY_TOKEN, payments_only=True, status=FuneralService.COLLECTING
+            family_token=JURY_FAMILY_TOKEN, guest_token=JURY_GUEST_TOKEN, payments_only=True, status=FuneralService.COLLECTING
         )
         # Fixed pey connection, and fictional dates that keep moving with the calendar (see advance_demo_clock).
         FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True, demo_clock_at=now)

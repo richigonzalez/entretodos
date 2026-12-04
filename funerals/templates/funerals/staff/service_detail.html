@@ -6,7 +6,7 @@
   <div>
     <p class="muted">{{ service.folio }}, {{ service.get_service_type_display|lower }}, creado el {{ service.created_at|date:"j \d\e F"|lower }}</p>
     <h1 class="display">{{ service.deceased_name }}</h1>
-    {% if service.payments_only %}<p class="callout">Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi. Se puede cobrar y pagar, pero no editar, para que siga listo para el siguiente jurado.</p>{% endif %}
+    {% if service.payments_only %}<p class="callout">Servicio de prueba para el jurado: a cada quien se le sugiere $1.00 y se cobra de verdad con CoDi. Se puede cobrar y pagar, pero no editar, para que siga listo para el siguiente jurado.</p>{% endif %}
     {% if service.is_demo %}<p class="callout">Servicio de demostración con datos ficticios. Los cobros por CoDi y tarjeta están desactivados para no cobrarle a nadie por error.</p>{% endif %}
   </div>
   {% include "funerals/staff/partials/status_chip.html" %}
@@ -18,20 +18,20 @@
 
     {% if service.is_open and not service.payments_only %}
     <details class="disclosure">
-      <summary>Ajustar cuánto pone cada quien</summary>
+      <summary>Ajustar lo sugerido a cada quien</summary>
       <form method="post" action="{% url 'custom_shares' service.pk %}" class="stack">
         {% csrf_token %}
-        <p class="hint">Escribe el monto de cada familiar. Quien coordina cubre la diferencia para llegar a {{ service.total_cents|mxn_short }}.</p>
+        <p class="hint">Escribe cuánto se le sugiere a cada familiar antes de descontar lo que ya llegó. A quien coordina se le sugiere lo que falte para llegar a {{ service.total_cents|mxn_short }}. Es una sugerencia: cada quien puede poner más o menos.</p>
         <div class="share-grid">
           {% for p in people %}{% with c=p.row.contributor %}{% if not c.is_coordinator and not c.excused %}
           <div class="field">
             <label for="share_{{ c.pk }}">{{ c.name }}</label>
-            <input id="share_{{ c.pk }}" name="share_{{ c.pk }}" inputmode="decimal" value="{{ c.share_cents|mxn|cut:'$'|cut:',' }}">
+            <input id="share_{{ c.pk }}" name="share_{{ c.pk }}" inputmode="decimal" value="{{ p.base|mxn|cut:'$'|cut:',' }}">
           </div>
           {% endif %}{% endwith %}{% endfor %}
         </div>
         <div class="form-actions">
-          <button class="btn btn--primary" type="submit">Guardar montos</button>
+          <button class="btn btn--primary" type="submit">Guardar lo sugerido</button>
           {% if service.split_mode == "custom" %}<button class="btn btn--quiet" type="submit" name="mode" value="equal">Volver a partes iguales</button>{% endif %}
         </div>
       </form>
@@ -55,10 +55,19 @@
   <aside class="detail-side">
     <section class="side-card side-card--family">
       <h2>Enlace para la familia</h2>
-      <p class="hint">Mándalo a {{ service.coordinator.name|default:"quien coordina" }}. Desde ahí reenvía a cada familiar su parte.</p>
+      <p class="hint">Mándalo a {{ service.coordinator.name|default:"quien coordina" }}. Desde ahí le reenvía a cada familiar su enlace.</p>
       <div class="copyline"><input readonly value="{{ family_url }}" aria-label="Enlace para la familia"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ family_url }}">Copiar</button></div>
       <a class="btn btn--whatsapp btn--block" href="{{ family_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
     </section>
+
+    {% if not service.is_test %}
+    <section class="side-card">
+      <h2>Para quien quiera cooperar</h2>
+      <p class="hint">Amigos y conocidos pueden cooperar con lo que quieran con este enlace o con el QR de la pantalla de la sala. Lo que llegue baja lo sugerido a la familia.</p>
+      <div class="copyline"><input readonly value="{{ guest_url }}" aria-label="Enlace para cooperar"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ guest_url }}">Copiar</button></div>
+      <a class="btn btn--quiet btn--block" href="{{ service.get_sala_url }}" target="_blank" rel="noopener">Abrir pantalla para la sala</a>
+    </section>
+    {% endif %}
 
     {% if simulated_requests %}
     <section class="side-card side-card--simulator">
@@ -67,8 +76,13 @@
       <ul class="sim-list">
         {% for r in simulated_requests %}
         <li>
+          {% if r.amount_cents %}
           <span>{{ r.contributor.name|default:"Familia" }}, {{ r.amount_cents|mxn_short }} con {{ r.channel_phrase }}</span>
           <form method="post" action="{% url 'simulate_payment' r.pk %}">{% csrf_token %}<button class="btn btn--small" type="submit">Simular pago</button></form>
+          {% else %}
+          <span>QR de la sala: quien lo escanea escribe el monto</span>
+          <form method="post" action="{% url 'simulate_payment' r.pk %}" class="sim-amount">{% csrf_token %}<input name="amount" inputmode="decimal" value="500" aria-label="Monto simulado"><button class="btn btn--small" type="submit">Simular pago</button></form>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>

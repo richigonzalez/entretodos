@@ -307,8 +307,9 @@ def test_reconcile_from_panel(staff_client, home, pey):
 def test_contributor_page_shows_esquela_and_amount(client, service):
     body = client.get(contributor(service).get_absolute_url()).content.decode()
     assert "Rosa María Garza de Treviño" in body
-    assert "Jorge, tu parte es" in body
+    assert "Jorge, lo sugerido para ti es" in body
     assert "$10,000<" in body  # whole pesos without ".00"
+    assert 'value="10,000"' in body, "the amount field starts at the suggestion"
     assert "••••••0002" in body
     assert "5500000002" not in body
 
@@ -344,19 +345,22 @@ def test_contributor_qr_fragment(client, service, pey):
 
 
 def test_contributor_card_redirects_to_pey(client, service, pey):
-    response = client.get(reverse("contributor_card", args=[contributor(service).token]))
+    response = client.get(reverse("contributor_card", args=[contributor(service).token]), {"monto": "7,500"})
     assert response.status_code == 302
     assert response.url.startswith("https://pay.pey.test/")
     body = pey.calls_to("POST", "/payment-link/create")[0]
     assert body["successUrl"].endswith("?pago=tarjeta")
+    assert body["amount"] == 7500
 
 
 def test_contributor_status_polling(client, service, staff_user):
     jorge = contributor(service)
     url = reverse("contributor_status", args=[jorge.token])
-    assert client.get(url, {"v": "open-1000000"}).status_code == 204
-    services.record_manual_payment(service, jorge, jorge.share_cents, "cash", "", staff_user)
-    response = client.get(url, {"v": "open-1000000"})
+    assert client.get(url, {"v": "open-0"}).status_code == 204
+    services.record_manual_payment(service, contributor(service, "Marta Garza"), 2_000_000, "cash", "", staff_user)
+    assert client.get(url, {"v": "open-0"}).status_code == 204, "someone else paying does not reload the page"
+    services.record_manual_payment(service, jorge, 300_000, "cash", "", staff_user)
+    response = client.get(url, {"v": "open-0"})
     assert response["HX-Refresh"] == "true"
 
 
@@ -373,6 +377,59 @@ def test_paid_contributor_sees_thanks_and_receipt(client, service, staff_user):
 def test_closed_service_page(client, service):
     services.cancel_service(service, "Andrea")
     assert "ya no recibe pagos" in client.get(contributor(service).get_absolute_url()).content.decode()
+
+
+def test_anyone_can_choose_how_much_to_give(client, service, pey):
+    jorge = contributor(service)
+    response = client.post(reverse("contributor_push", args=[jorge.token]), {"amount": "$2,500", "phone": ""}, follow=True)
+    assert "por $2,500" in response.content.decode()
+    assert pey.calls_to("POST", "/codi/pn")[0]["amount"] == 2500
+    qr = client.post(reverse("contributor_qr", args=[contributor(service, "Marta Garza").token]), {"amount": "800"}).content.decode()
+    assert "$800.00" in qr
+    too_much = client.post(reverse("contributor_qr", args=[contributor(service, "Marta Garza").token]), {"amount": "40000"})
+    assert "Lo más que puedes poner es $30,000.00" in too_much.content.decode()
+    bad = client.post(reverse("contributor_push", args=[jorge.token]), {"amount": "mucho"}, follow=True)
+    assert "Escribe un monto en pesos" in bad.content.decode()
+
+
+def test_after_giving_the_page_thanks_and_offers_to_give_more(client, service, staff_user):
+    jorge = contributor(service)
+    services.record_manual_payment(service, jorge, 150_000, "cash", "", staff_user)
+    body = client.get(jorge.get_absolute_url()).content.decode()
+    assert "Tu cooperación de $1,500 llegó" in body
+    assert "Cooperar con más" in body
+    assert 'value="10,000"' not in body, "no leftover is suggested to whoever already gave"
+
+
+def test_excused_relative_may_still_give(client, service, pey):
+    marta = contributor(service, "Marta Garza")
+    services.set_excused(marta, True, "Andrea")
+    body = client.get(marta.get_absolute_url()).content.decode()
+    assert "No tienes un monto sugerido" in body
+    assert "Pon lo que quieras" in body
+
+
+def test_covered_service_thanks_whoever_arrives_late(client, service, staff_user):
+    services.record_manual_payment(service, contributor(service, "Laura Treviño"), 3_000_000, "transfer", "", staff_user)
+    body = client.get(contributor(service).get_absolute_url()).content.decode()
+    assert "El servicio ya está cubierto" in body
+    assert "pay-form" not in body
+
+
+def test_settle_by_date_is_shown_once_confirmed(client, service, staff_user):
+
+    from django.utils import timezone
+    from django.utils.formats import date_format
+
+    when = timezone.localtime(timezone.now() + timezone.timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    service.settle_by_at = when
+    service.save(update_fields=["settle_by_at"])
+    services.record_manual_payment(service, contributor(service, "Laura Treviño"), 1_000_000, "transfer", "", staff_user)
+    body = client.get(contributor(service).get_absolute_url()).content.decode()
+    assert f"para liquidar antes del {date_format(when, 'j \\d\\e F')}, 10:00".lower() in body.lower()
+    service.settle_by_at = timezone.now() - timezone.timedelta(hours=1)
+    service.save(update_fields=["settle_by_at"])
+    assert "para liquidar antes del" not in client.get(contributor(service).get_absolute_url()).content.decode(), "a past date is not shown"
 
 
 # ---------------------------------------------------------------- family page

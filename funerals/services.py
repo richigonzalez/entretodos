@@ -35,6 +35,13 @@ DEMO_REF_PREFIX = "demo-"
 DEMO_CLOCK_STEP = timedelta(minutes=10)
 JURY_ROUND_GRACE = timedelta(minutes=15)
 TEST_CHARGE_CENTS = 1
+SALA_QR_LIFETIME = timedelta(hours=4)
+SALA_QR_RENEW_BEFORE = timedelta(minutes=2)
+PEY_MIN_QR_LIFETIME = timedelta(seconds=360)
+# Below this, the wake-room screen stops showing the open-amount QR (where nobody can be capped)
+# and shows the cooperation link instead, which never takes more than what is missing.
+SALA_OPEN_QR_FLOOR_CENTS = 200_000
+SALA = "sala"  # PaymentRequest.created_by for the wake-room screen's open-amount QR
 
 
 class NotAllowed(Exception):
@@ -46,6 +53,7 @@ class DemoService(NotAllowed):
 
 
 DEMO_EXPLANATIONS = {
+    "sala": "Esto es una demostración. En un servicio real, aquí aparece el código QR de CoDi para que cada quien escriba cuánto coopera.",
     "push": "Esto es una demostración. En un servicio real, aquí le llega al familiar la solicitud de cobro en la app de su banco.",
     "qr": "Esto es una demostración. En un servicio real, aquí aparece el código QR de CoDi para pagar desde cualquier banco.",
     "link": "Esto es una demostración. En un servicio real, aquí se abre el pago con tarjeta.",
@@ -89,6 +97,7 @@ class NewService:
     wake_location: str = ""
     wake_starts_at: datetime | None = None
     notes_for_family: str = ""
+    settle_by: datetime | None = None
 
 
 def next_folio(home: FuneralHome) -> str:
@@ -118,6 +127,7 @@ def create_service(home: FuneralHome, user, data: NewService) -> FuneralService:
         total_cents=total,
         deposit_required_cents=domain.deposit_from_pct(total, data.deposit_pct),
         payment_deadline_at=data.deadline,
+        settle_by_at=data.settle_by,
     )
     LineItem.objects.bulk_create([LineItem(service=service, description=d, amount_cents=a) for d, a in data.lines])
     name, relationship, phone = data.coordinator
@@ -148,25 +158,24 @@ def add_contributor(
 
 
 def recompute_shares(service: FuneralService) -> dict[int, int]:
-    contributors = list(service.contributors.all())
-    applied = {
+    """Recalculates what is suggested to each relative. Runs after every change and every payment."""
+    contributors = list(service.family())
+    given = {
         row["contributor"]: row["t"]
-        for row in Payment.objects.filter(service=service, contributor__isnull=False)
-        .values("contributor")
-        .annotate(t=Sum("applied_to_share_cents"))
+        for row in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor").annotate(t=Sum("amount_cents"))
     }
     members = [
         domain.Member(
             id=c.pk,
             is_coordinator=c.is_coordinator,
             excused=c.excused,
-            paid_cents=applied.get(c.pk, 0),
+            paid_cents=given.get(c.pk, 0),
             current_share_cents=c.share_cents,
             custom_share_cents=c.custom_share_cents,
         )
         for c in contributors
     ]
-    shares = domain.compute_shares(service.total_cents, members, service.split_mode)
+    shares = domain.compute_shares(service.total_cents, members, service.split_mode, service.counted_cents)
     for c in contributors:
         if c.share_cents != shares.get(c.pk, 0):
             c.share_cents = shares.get(c.pk, 0)
@@ -174,11 +183,20 @@ def recompute_shares(service: FuneralService) -> dict[int, int]:
     return shares
 
 
+def base_suggestions(service: FuneralService) -> dict[int, int]:
+    """What each relative would be suggested before any money arrived (what staff edit by hand)."""
+    members = [
+        domain.Member(id=c.pk, is_coordinator=c.is_coordinator, excused=c.excused, custom_share_cents=c.custom_share_cents)
+        for c in service.family()
+    ]
+    return domain.base_shares(service.total_cents, members, service.split_mode)
+
+
 def set_custom_shares(service: FuneralService, amounts: dict[int, int], actor: str) -> None:
     with transaction.atomic():
         service.split_mode = FuneralService.SPLIT_CUSTOM
         service.save(update_fields=["split_mode"])
-        for contributor in service.contributors.all():
+        for contributor in service.family():
             if contributor.pk in amounts and not contributor.is_coordinator:
                 contributor.custom_share_cents = max(0, amounts[contributor.pk])
                 contributor.save(update_fields=["custom_share_cents"])
@@ -190,7 +208,7 @@ def set_excused(contributor: Contributor, excused: bool, actor: str) -> None:
     contributor.excused = excused
     contributor.save(update_fields=["excused"])
     recompute_shares(contributor.service)
-    message = f"{contributor.name} queda sin parte asignada." if excused else f"{contributor.name} vuelve a tener parte asignada."
+    message = f"A {contributor.name} ya no se le sugiere un monto." if excused else f"A {contributor.name} se le vuelve a sugerir un monto."
     log_activity(contributor.service, actor, "excused", message)
 
 
@@ -216,6 +234,9 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
         FuneralService.SETTLED: "El servicio quedó liquidado.",
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))
+    if new == FuneralService.SETTLED:
+        # Nothing is missing any more: no screen, link or pending charge should keep asking.
+        service.requests.filter(status=PaymentRequest.PENDING).update(status=PaymentRequest.SUPERSEDED)
     if new in (FuneralService.CONFIRMED, FuneralService.SETTLED):
         notify_staff(service, new)
     return new
@@ -277,10 +298,6 @@ def cancel_service(service: FuneralService, actor: str) -> None:
 # ---------------------------------------------------------------- payment requests
 
 
-def _pending_for(contributor: Contributor) -> int:
-    return contributor.pending_cents
-
-
 def _metadata(req: PaymentRequest) -> dict[str, str]:
     return {
         "et_home": str(req.service.home_id),
@@ -323,6 +340,30 @@ def _fail(req: PaymentRequest, exc: Exception) -> PaymentServiceDown:
     return PaymentServiceDown("No pudimos generar el código QR. Inténtalo de nuevo o paga desde la app de tu banco.")
 
 
+MAX_CODI_CENTS = 100_000_000  # pey accepts CoDi charges up to $1,000,000.00
+
+
+def contribution_amount(contributor: Contributor, amount_cents: int | None) -> int:
+    """What this person will be charged: the amount they chose, or what is suggested to them.
+
+    Nobody is held to the suggestion, but nobody can pay more than what is still missing: the money
+    goes to the funeral home's account for one bill.
+    """
+    room = contributor.service.pending_cents
+    if room <= 0:
+        raise NotAllowed("El servicio ya está cubierto. Gracias por acompañar a la familia.")
+    amount = contributor.pending_cents if amount_cents is None else amount_cents
+    if amount <= 0:
+        raise NotAllowed("Escribe con cuánto quieres cooperar.")
+    if amount > room:
+        if contributor.is_guest:  # someone outside the family never learns the family's balance
+            raise NotAllowed("Esa cantidad es más de lo que le falta a la familia. Prueba con una cantidad menor.")
+        raise NotAllowed(f"Lo más que puedes poner es {domain.format_mxn(room)}: es lo que falta para cubrir el servicio.")
+    if amount > MAX_CODI_CENTS:
+        raise NotAllowed(f"Con CoDi se puede pagar hasta {domain.format_mxn(MAX_CODI_CENTS)} por operación.")
+    return amount
+
+
 def request_push(contributor: Contributor, actor: str, phone: str | None = None, amount_cents: int | None = None) -> PaymentRequest:
     """Sends a CoDi request to the contributor's banking app (rate limited to avoid unsolicited charges)."""
     service = contributor.service
@@ -343,9 +384,7 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     target = normalized if shared else contributor.phone
     if not target:
         raise NotAllowed("Esta persona no tiene celular registrado.")
-    amount = amount_cents if amount_cents is not None else _pending_for(contributor)
-    if amount <= 0:
-        raise NotAllowed("Esta persona ya cubrió su parte.")
+    amount = contribution_amount(contributor, amount_cents)
 
     now = timezone.now()
     recent = contributor.requests.filter(channel=PaymentRequest.PUSH, created_at__gte=now - timedelta(hours=24)).exclude(
@@ -381,7 +420,8 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     if service.status == FuneralService.DRAFT:
         service.status = FuneralService.COLLECTING
         service.save(update_fields=["status"])
-    log_activity(service, actor, "push", f"Solicitud CoDi enviada a {contributor.name} por {domain.format_mxn(amount)}.")
+    who = contributor.name or "alguien que no dio su nombre"
+    log_activity(service, actor, "push", f"Solicitud CoDi enviada a {who} por {domain.format_mxn(amount)}.")
     return req
 
 
@@ -390,9 +430,12 @@ def request_qr(
 ) -> PaymentRequest:
     """Fixed-amount QR for a contributor, reused while it is still valid."""
     _refuse_demo(service, "qr")
-    amount = amount_cents if amount_cents is not None else (_pending_for(contributor) if contributor else 0)
-    if amount <= 0:
-        raise NotAllowed("No hay saldo pendiente.")
+    if contributor:
+        amount = contribution_amount(contributor, amount_cents)
+    else:
+        amount = amount_cents or 0
+        if amount <= 0:
+            raise NotAllowed("No hay saldo pendiente.")
     if contributor:
         live = contributor.requests.filter(channel=PaymentRequest.QR, status=PaymentRequest.PENDING, amount_cents=amount).first()
         if live and live.is_live:
@@ -413,7 +456,7 @@ def request_qr(
     return req
 
 
-def request_link(contributor: Contributor, actor: str, success_url: str, back_url: str) -> PaymentRequest:
+def request_link(contributor: Contributor, actor: str, success_url: str, back_url: str, amount_cents: int | None = None) -> PaymentRequest:
     service = contributor.service
     _refuse_demo(service, "link")
     if not service.home.allow_card:
@@ -421,9 +464,7 @@ def request_link(contributor: Contributor, actor: str, success_url: str, back_ur
     if service.payments_only:
         # A $1.00 card charge is below what card processors accept; the jury tests CoDi.
         raise NotAllowed("El servicio del jurado solo acepta pagos con CoDi.")
-    amount = _pending_for(contributor)
-    if amount <= 0:
-        raise NotAllowed("Esta persona ya cubrió su parte.")
+    amount = contribution_amount(contributor, amount_cents)
     live = contributor.requests.filter(channel=PaymentRequest.LINK, status=PaymentRequest.PENDING, amount_cents=amount).first()
     if live:
         return live
@@ -438,6 +479,86 @@ def request_link(contributor: Contributor, actor: str, success_url: str, back_ur
     req.pey_payment_link_id = result.id
     req.payment_link_url = result.url
     req.save(update_fields=["pey_payment_link_id", "payment_link_url"])
+    return req
+
+
+# ---------------------------------------------------------------- people outside the family
+
+
+def add_guest(service: FuneralService, name: str, amount_cents: int, message: str = "") -> Contributor:
+    """Someone outside the family who wants to cooperate: they choose the amount, nothing is suggested."""
+    if not service.is_open:
+        raise NotAllowed("Este servicio ya no recibe cooperaciones.")
+    if service.pending_cents <= 0:
+        raise NotAllowed("El servicio ya está cubierto. Gracias por acompañar a la familia.")
+    return Contributor.objects.create(
+        service=service,
+        name=name.strip()[:120],
+        role=Contributor.GUEST,
+        share_cents=max(0, amount_cents),
+        message=message.strip()[:280],
+    )
+
+
+def sala_mode(service: FuneralService, now: datetime | None = None) -> str:
+    """What the wake-room screen shows: "open" (CoDi QR, each person types the amount) or "link".
+
+    The link (a QR to the cooperation page) caps every payment at what is missing, so the screen
+    switches to it near the end, and once "liquidar antes de" is about to pass.
+    """
+    now = now or timezone.now()
+    if service.payments_only:
+        return "open"  # a fixed $1.00 QR: nobody can overpay
+    if service.pending_cents < SALA_OPEN_QR_FLOOR_CENTS:
+        return "link"
+    if service.settle_by_at and service.settle_by_at - now < PEY_MIN_QR_LIFETIME + SALA_QR_RENEW_BEFORE:
+        return "link"
+    return "open"
+
+
+def close_sala_qr(service: FuneralService) -> None:
+    service.requests.filter(channel=PaymentRequest.QR, status=PaymentRequest.PENDING, created_by=SALA).update(
+        status=PaymentRequest.SUPERSEDED
+    )
+
+
+def request_sala_qr(service: FuneralService) -> PaymentRequest:
+    """The wake-room screen's CoDi QR: whoever scans it types the amount in their banking app.
+
+    pey cannot cap an open amount, so the QR lives at most a few hours, never past "liquidar antes
+    de", and the screen replaces it with the capped cooperation link near the end (sala_mode).
+    Anything that still goes over the total is flagged for the funeral home to return. The jury's
+    shared service shows a fixed $1.00 QR instead.
+    """
+    _refuse_demo(service, "sala")
+    if not service.is_open or service.pending_cents <= 0:
+        raise NotAllowed("El servicio ya está cubierto.")
+    amount = min(100, service.pending_cents) if service.payments_only else 0
+    now = timezone.now()
+    live = (
+        service.requests.filter(channel=PaymentRequest.QR, status=PaymentRequest.PENDING, created_by=SALA, contributor__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
+    if live and live.is_live and live.expires_at and live.expires_at > now + SALA_QR_RENEW_BEFORE and live.amount_cents == amount:
+        return live
+    until = now + SALA_QR_LIFETIME
+    if service.settle_by_at:
+        until = max(min(until, service.settle_by_at), now + PEY_MIN_QR_LIFETIME)
+    client = client_for(service.home)
+    close_sala_qr(service)
+    req = _new_request(service, None, PaymentRequest.QR, amount, SALA)
+    seconds = int((until - now).total_seconds())
+    try:
+        result = client.create_qr(
+            amount_cents=amount, concept=req.concept, num_ref=req.num_ref, expiration_seconds=seconds, metadata=_metadata(req)
+        )
+    except (PeyError, PeyUnavailable) as exc:
+        raise _fail(req, exc) from exc
+    req.pey_qr_id = result.id
+    req.qr_string = result.qr_string
+    req.expires_at = until
+    req.save(update_fields=["pey_qr_id", "qr_string", "expires_at"])
     return req
 
 
@@ -473,9 +594,7 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
         with transaction.atomic():
             service = FuneralService.objects.select_for_update().get(pk=req.service_id)
             contributor = req.contributor
-            applied, excess = event.base_cents, 0
-            if contributor:
-                applied, excess = domain.allocate(event.base_cents, contributor.share_cents, contributor.paid_cents)
+            applied, excess = domain.split_overflow(event.base_cents, service.counted_cents, service.total_cents)
             payment = Payment.objects.create(
                 service=service,
                 contributor=contributor,
@@ -485,8 +604,8 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
                 pey_transaction_id=event.transaction_id,
                 amount_cents=event.base_cents,
                 fee_cents=event.fee_cents,
-                applied_to_share_cents=applied if contributor else 0,
-                excess_cents=excess if contributor else 0,
+                applied_to_share_cents=applied,
+                excess_cents=excess,
                 paid_at=datetime.fromtimestamp(event.date_paid, tz=UTC) if event.date_paid else timezone.now(),
                 tracking_key=event.tracking_key[:40],
                 num_ref=event.num_ref[:10],
@@ -496,15 +615,22 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
             payment.receipt_number = f"{service.folio}-{payment.pk}"
             payment.save(update_fields=["receipt_number"])
 
-            if req.status in (PaymentRequest.PENDING, PaymentRequest.EXPIRED, PaymentRequest.SUPERSEDED):
+            # The wake-room QR is scanned by many people: it stays open until it expires.
+            multi_use = req.created_by == SALA and req.status == PaymentRequest.PENDING
+            if not multi_use and req.status in (PaymentRequest.PENDING, PaymentRequest.EXPIRED, PaymentRequest.SUPERSEDED):
                 req.status = PaymentRequest.PAID
                 req.save(update_fields=["status"])
 
-            who = contributor.name if contributor else "Familia"
             amount = domain.format_mxn(event.base_cents)
-            note = f"{contributor.name} pagó {amount}" if contributor else f"Llegó un pago de {amount} sin asignar a nadie"
+            if contributor:
+                who = contributor.name or "Alguien que prefirió no dar su nombre"
+                note = f"{who} cooperó con {amount}" + (" (no es de la familia)" if contributor.is_guest else "")
+            elif req.created_by == SALA:
+                who, note = "Sala de velación", f"Alguien cooperó con {amount} desde la sala"
+            else:
+                who, note = "Familia", f"Llegó un pago de {amount} sin asignar a nadie"
             if excess:
-                note += f" ({domain.format_mxn(excess)} de más)"
+                note += f"; {domain.format_mxn(excess)} rebasan el total y hay que devolverlos"
             log_activity(service, who, "payment", note + ".")
             if service.is_test:
                 FuneralHome.objects.filter(pk=home.pk).update(pey_key_validated_at=timezone.now())
@@ -517,6 +643,7 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
                     f"Pago recibido en un servicio cancelado: devolver {domain.format_mxn(event.base_cents)}.",
                 )
             else:
+                recompute_shares(service)
                 recompute_status(service)
     except IntegrityError:
         return Payment.objects.filter(pey_transaction_id=event.transaction_id).first()
@@ -530,17 +657,15 @@ def record_manual_payment(
     if amount_cents <= 0:
         raise NotAllowed("El monto debe ser mayor a cero.")
     service = FuneralService.objects.select_for_update().get(pk=service.pk)
-    applied, excess = (amount_cents, 0)
-    if contributor:
-        applied, excess = domain.allocate(amount_cents, contributor.share_cents, contributor.paid_cents)
+    applied, excess = domain.split_overflow(amount_cents, service.counted_cents, service.total_cents)
     payment = Payment.objects.create(
         service=service,
         contributor=contributor,
         source=Payment.MANUAL,
         method=method,
         amount_cents=amount_cents,
-        applied_to_share_cents=applied if contributor else 0,
-        excess_cents=excess if contributor else 0,
+        applied_to_share_cents=applied,
+        excess_cents=excess,
         reference=reference[:120],
         recorded_by=user,
     )
@@ -552,8 +677,10 @@ def record_manual_payment(
         actor,
         "manual_payment",
         f"Pago en mostrador{f' de {contributor.name}' if contributor else ''}: "
-        f"{domain.format_mxn(amount_cents)} en {payment.get_method_display().lower()}.",
+        f"{domain.format_mxn(amount_cents)} en {payment.get_method_display().lower()}"
+        + (f"; {domain.format_mxn(excess)} rebasan el total y hay que devolverlos." if excess else "."),
     )
+    recompute_shares(service)
     recompute_status(service, actor)
     return payment
 
@@ -643,8 +770,11 @@ def reconcile(home: FuneralHome, since: datetime, max_pages: int = 10) -> dict[s
     return stats
 
 
-def simulate_payment(req: PaymentRequest) -> Payment:
-    """Outside production: pays a simulated request through the same path as a pey webhook."""
+def simulate_payment(req: PaymentRequest, amount_cents: int | None = None) -> Payment:
+    """Outside production: pays a simulated request through the same path as a pey webhook.
+
+    An open-amount QR (the wake-room screen) needs the amount the payer would have typed.
+    """
     if settings.PEY_LIVE:
         raise NotAllowed("Los pagos simulados solo existen en staging.")
     reference = req.pey_qr_id or req.pey_transaction_id or req.pey_payment_link_id
@@ -652,12 +782,15 @@ def simulate_payment(req: PaymentRequest) -> Payment:
         raise NotAllowed("Este cobro no es simulado.")
     if not req.is_live:
         raise NotAllowed("Este cobro ya no está pendiente.")
+    amount = req.amount_cents or (amount_cents or 0)
+    if amount <= 0:
+        raise NotAllowed("Escribe cuánto pagaría quien escanea el QR.")
     event = PaymentEvent(
         transaction_id=simulated_id(),
         source={PaymentRequest.QR: "qr", PaymentRequest.PUSH: "push"}.get(req.channel, "link"),
-        base_cents=req.amount_cents,
+        base_cents=amount,
         fee_cents=0,
-        gross_cents=req.amount_cents,
+        gross_cents=amount,
         method="CARD" if req.channel == PaymentRequest.LINK else "CODI",
         date_paid=int(time.time()),
         pey_ref=reference,
@@ -730,12 +863,12 @@ def advance_demo_clock(home: FuneralHome, now: datetime | None = None) -> timede
             return {field: F(field) + delta for field in fields}  # NULL stays NULL
 
         demo = FuneralService.objects.filter(home=locked, is_demo=True)
-        demo.update(**later("created_at", "wake_starts_at", "payment_deadline_at", "confirmed_at", "settled_at"))
+        demo.update(**later("created_at", "wake_starts_at", "payment_deadline_at", "settle_by_at", "confirmed_at", "settled_at"))
         Contributor.objects.filter(service__in=demo).update(**later("created_at"))
         PaymentRequest.objects.filter(service__in=demo).update(**later("created_at", "expires_at", "last_synced_at"))
         Payment.objects.filter(service__in=demo).update(**later("paid_at", "created_at"))
         Activity.objects.filter(service__in=demo).update(**later("created_at"))
-        FuneralService.objects.filter(home=locked, payments_only=True).update(**later("wake_starts_at"))
+        FuneralService.objects.filter(home=locked, payments_only=True).update(**later("wake_starts_at", "settle_by_at"))
         locked.demo_clock_at = now
         locked.save(update_fields=["demo_clock_at"])
     return delta
@@ -756,13 +889,17 @@ def renew_jury_round(service: FuneralService, now: datetime | None = None) -> Fu
         old = FuneralService.objects.select_for_update().get(pk=service.pk)
         if old.family_token != service.family_token:
             return None  # another request already renewed it
+        newer = FuneralService.objects.filter(home=old.home, payments_only=True, created_at__gt=old.created_at)
+        if newer.exists():
+            return None  # an older round reached through a kept link (a guest's receipt, "-rN" links): never renew it
         round_number = FuneralService.objects.filter(home=old.home, payments_only=True).count()
         suffix = f"-r{round_number}"
-        people = list(old.contributors.order_by("id"))
+        people = list(old.family().order_by("id"))  # people outside the family are not carried over
         tokens = [person.token for person in people]
-        family_token = old.family_token
+        family_token, guest_token = old.family_token, old.guest_token
         old.family_token = f"{family_token}{suffix}"
-        old.save(update_fields=["family_token"])
+        old.guest_token = f"{guest_token}{suffix}"
+        old.save(update_fields=["family_token", "guest_token"])
         for person in people:
             person.token = f"{person.token}{suffix}"
             person.save(update_fields=["token"])
@@ -778,10 +915,12 @@ def renew_jury_round(service: FuneralService, now: datetime | None = None) -> Fu
             service_type=old.service_type,
             wake_location=old.wake_location,
             wake_starts_at=old.wake_starts_at,
+            settle_by_at=old.settle_by_at,
             notes_for_family=old.notes_for_family,
             total_cents=old.total_cents,
             deposit_required_cents=domain.deposit_from_pct(old.total_cents, deposit_pct),
             family_token=family_token,
+            guest_token=guest_token,
             payments_only=True,
             status=FuneralService.COLLECTING,
         )

@@ -136,6 +136,7 @@ class FuneralService(models.Model):
     total_cents = models.BigIntegerField(default=0)
     deposit_required_cents = models.BigIntegerField(default=0)
     payment_deadline_at = models.DateTimeField("fecha límite del anticipo", null=True, blank=True)
+    settle_by_at = models.DateTimeField("liquidar antes de", null=True, blank=True)
     split_mode = models.CharField(max_length=10, choices=SPLITS, default=SPLIT_EQUAL)
     status = models.CharField(max_length=12, choices=STATUSES, default=DRAFT)
     confirmed_at = models.DateTimeField(null=True, blank=True)
@@ -143,6 +144,8 @@ class FuneralService(models.Model):
     show_names_to_family = models.BooleanField(default=True)
     show_amounts_to_family = models.BooleanField(default=False)
     family_token = models.CharField(max_length=64, unique=True, default=new_token)
+    # Public link and wake-room screen for people outside the family who want to cooperate.
+    guest_token = models.CharField(max_length=64, unique=True, default=new_token)
     is_test = models.BooleanField(default=False, help_text="Servicio interno para la prueba de conexión con pey.")
     is_demo = models.BooleanField(default=False, help_text="Datos ficticios de la demostración: nunca se le cobra a nadie.")
     # The jury's service: anyone can pay it, nobody can edit, cancel or mark it paid by hand.
@@ -168,14 +171,34 @@ class FuneralService(models.Model):
         return self.status in (self.DRAFT, self.COLLECTING, self.CONFIRMED)
 
     @property
+    def settle_by_ahead(self):
+        """ "Liquidar antes de", only while it is still ahead: a past date is no longer a useful hint."""
+        return self.settle_by_at if self.settle_by_at and self.settle_by_at > timezone.now() else None
+
+    @property
+    def counted_cents(self) -> int:
+        """What counts toward the total: payments minus anything that went over it."""
+        return self.payments.aggregate(t=Sum("applied_to_share_cents"))["t"] or 0
+
+    @property
     def pending_cents(self) -> int:
         return max(0, self.total_cents - self.paid_cents)
 
     def get_family_url(self) -> str:
         return reverse("family_page", args=[self.family_token])
 
+    def get_guest_url(self) -> str:
+        return reverse("guest_page", args=[self.guest_token])
+
+    def get_sala_url(self) -> str:
+        return reverse("sala_page", args=[self.guest_token])
+
     def coordinator(self) -> Contributor | None:
         return self.contributors.filter(role=Contributor.COORDINATOR).first()
+
+    def family(self):
+        """Relatives only: people outside the family who cooperated are kept apart."""
+        return self.contributors.exclude(role=Contributor.GUEST)
 
 
 class LineItem(models.Model):
@@ -193,7 +216,8 @@ class LineItem(models.Model):
 class Contributor(models.Model):
     COORDINATOR = "coordinator"
     CONTRIBUTOR = "contributor"
-    ROLES = [(COORDINATOR, "Coordinador"), (CONTRIBUTOR, "Familiar")]
+    GUEST = "guest"
+    ROLES = [(COORDINATOR, "Coordinador"), (CONTRIBUTOR, "Familiar"), (GUEST, "Otra persona")]
 
     service = models.ForeignKey(FuneralService, on_delete=models.CASCADE, related_name="contributors")
     name = models.CharField("nombre", max_length=120)
@@ -202,9 +226,10 @@ class Contributor(models.Model):
     phone_last4 = models.CharField(max_length=4, blank=True, default="")
     email = models.EmailField(blank=True)
     role = models.CharField(max_length=12, choices=ROLES, default=CONTRIBUTOR)
-    share_cents = models.BigIntegerField(default=0)
+    share_cents = models.BigIntegerField(default=0)  # suggested amount ("lo sugerido"); for a guest, what they chose
     custom_share_cents = models.BigIntegerField(null=True, blank=True)
     excused = models.BooleanField(default=False)
+    message = models.CharField("unas palabras para la familia", max_length=280, blank=True)
     token = models.CharField(max_length=64, unique=True, default=new_token)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -232,15 +257,21 @@ class Contributor(models.Model):
 
     @property
     def paid_cents(self) -> int:
-        return self.payments.aggregate(t=Sum("applied_to_share_cents"))["t"] or 0
+        """Everything this person gave, including any part that went over the service total."""
+        return self.payments.aggregate(t=Sum("amount_cents"))["t"] or 0
 
     @property
     def is_coordinator(self) -> bool:
         return self.role == self.COORDINATOR
 
     @property
+    def is_guest(self) -> bool:
+        return self.role == self.GUEST
+
+    @property
     def pending_cents(self) -> int:
-        return max(0, self.share_cents - self.paid_cents)
+        """What is still suggested to this person: nothing once they gave any amount."""
+        return 0 if self.paid_cents > 0 else max(0, self.share_cents)
 
 
 class PaymentRequest(models.Model):
@@ -306,6 +337,7 @@ class Payment(models.Model):
     pey_transaction_id = models.CharField(max_length=40, null=True, blank=True)  # noqa: DJ001
     amount_cents = models.BigIntegerField()
     fee_cents = models.BigIntegerField(default=0)
+    # The part that counts toward the service total, and anything above it (to return or credit).
     applied_to_share_cents = models.BigIntegerField(default=0)
     excess_cents = models.BigIntegerField(default=0)
     paid_at = models.DateTimeField(default=timezone.now)

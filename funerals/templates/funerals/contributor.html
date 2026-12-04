@@ -3,22 +3,29 @@
 {% block title %}Cooperación para {{ service.deceased_name }}{% endblock %}
 {% block meta %}
 <meta property="og:title" content="Cooperación para {{ service.deceased_name }}">
-<meta property="og:description" content="{{ home.name }}. Paga tu parte desde la app de tu banco con CoDi.">
+<meta property="og:description" content="{{ home.name }}. Coopera con lo que puedas desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
-{% include "funerals/partials/esquela.html" %}
+{% include "funerals/partials/esquela.html" with public=contributor.is_guest %}
 
+{% if not contributor.is_guest %}{# someone outside the family never sees the family's amounts #}
 <section class="altar" aria-label="Avance de la familia">
   {% include "funerals/partials/veladoras.html" %}
   {% include "funerals/partials/progress.html" %}
 </section>
+{% endif %}
 
 <section class="sheet sheet--{{ state }}" aria-labelledby="pay-title">
+  {% if card_return %}<p class="callout">Estamos confirmando tu pago con tarjeta. Esta página se actualiza sola.</p>{% endif %}
   {% if state == "paid" %}
     <div class="sheet__done">
       {% include "funerals/partials/veladora.html" with state="lit" size="hero" %}
-      <h2 id="pay-title" class="sheet__title">Gracias, {% first_name contributor.name %}.</h2>
-      <p>Tu veladora ya está encendida. Tu pago de {{ contributor.paid_cents|mxn_short }} llegó a {{ home.name }}.</p>
+      <h2 id="pay-title" class="sheet__title">Gracias{% if contributor.name %}, {% first_name contributor.name %}{% endif %}.</h2>
+      {% if contributor.is_guest %}
+      <p>Tu cooperación de {{ given_cents|mxn_short }} llegó a {{ home.name }}.{% if contributor.message %} La familia recibe también tus palabras.{% endif %}</p>
+      {% else %}
+      <p>Tu veladora ya está encendida. Tu cooperación de {{ given_cents|mxn_short }} llegó a {{ home.name }}.</p>
+      {% endif %}
     </div>
     <ul class="receipts">
       {% for p in payments %}
@@ -28,65 +35,54 @@
       </li>
       {% endfor %}
     </ul>
-  {% elif state == "excused" %}
-    <h2 id="pay-title" class="sheet__title">No tienes un monto asignado</h2>
-    <p>La familia acordó que no cooperes en este servicio. Si quieres cooperar, habla con {{ service.coordinator.name|default:"quien coordina" }}.</p>
+    {% if room_cents %}
+    <details class="disclosure">
+      <summary>Cooperar con más</summary>
+      {% include "funerals/partials/pay_form.html" %}
+    </details>
+    {% endif %}
   {% elif state == "closed" %}
+    {% if service.status == "settled" or service.is_open %}
+    <h2 id="pay-title" class="sheet__title">El servicio ya está cubierto</h2>
+    <p>Entre todos se reunió lo necesario. Gracias por acompañar a la familia.</p>
+    {% else %}
     <h2 id="pay-title" class="sheet__title">Este servicio ya no recibe pagos</h2>
     <p>Si tienes dudas, comunícate con {{ home.name }}.</p>
-  {% else %}
-    <p class="sheet__hello" id="pay-title">{% first_name contributor.name %}, tu parte es</p>
-    <p class="sheet__amount num">{{ pending_cents|mxn_short }}</p>
-    {% if contributor.paid_cents %}<p class="sheet__sub">Ya pagaste {{ contributor.paid_cents|mxn_short }}. Esto es lo que falta.</p>{% endif %}
-
-    {% if card_return %}<p class="callout">Estamos confirmando tu pago con tarjeta. Esta página se actualiza sola.</p>{% endif %}
-
-    {% if state == "waiting" %}
-      <div class="waiting" role="status">
-        {% include "funerals/partials/veladora.html" with state="waiting" size="small" %}
-        <div>
-          <p><strong>Abre la app de tu banco.</strong> Te enviamos una solicitud de cobro CoDi {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y tu veladora se encenderá aquí.</p>
-          <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
-        </div>
+    {% endif %}
+  {% elif state == "waiting" %}
+    <h2 id="pay-title" class="sheet__title">Abre la app de tu banco</h2>
+    <div class="waiting" role="status">
+      {% include "funerals/partials/veladora.html" with state="waiting" size="small" %}
+      <div>
+        <p>Te enviamos una solicitud de cobro CoDi por {{ live_push.amount_cents|mxn_short }} {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y {% if contributor.is_guest %}aquí verás que llegó{% else %}tu veladora se encenderá aquí{% endif %}.</p>
+        <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
       </div>
-    {% else %}
-      <form class="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
-        {% csrf_token %}
-        {% if contributor.phone_last4 and not service.payments_only %}
-          <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
-          <p class="hint">Llegará al celular {{ contributor.phone_masked }}. <button type="button" class="linklike" data-reveal="phone-change" aria-expanded="false" aria-controls="phone-change">Usar otro número</button></p>
-          <div id="phone-change" class="field" hidden>
-            <label for="id_phone">Otro celular</label>
-            {{ push_form.phone }}
-          </div>
-        {% else %}
-          <div class="field">
-            <label for="id_phone">Tu celular</label>
-            {{ push_form.phone }}
-            <p class="hint">Te llegará una solicitud de CoDi en la app de tu banco para que la autorices.</p>
-          </div>
-          <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
-        {% endif %}
-      </form>
-    {% endif %}
-
-    {% if simulated_request %}
-    <form class="simulator" method="post" action="{% url 'contributor_simulate' contributor.token %}">
-      {% csrf_token %}
-      <p>Cobro simulado: {{ simulated_request.amount_cents|mxn_short }} con {{ simulated_request.channel_phrase }}. Márcalo como pagado para probar lo que sigue.</p>
-      <button class="btn btn--small" type="submit">Simular pago</button>
-    </form>
-    {% endif %}
-
-    <div class="pay-alt">
-      <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
-      {% if home.allow_card and not service.payments_only %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
     </div>
-    <div id="qr-slot" class="qr-slot" aria-live="polite"></div>
+  {% else %}
+    {% if contributor.is_guest %}
+    <h2 id="pay-title" class="sheet__title">Elige cómo pagar</h2>
+    <p class="sheet__sub">Con CoDi desde la app de tu banco: te llega una solicitud a tu celular, o escaneas un código QR.</p>
+    {% elif state == "excused" %}
+    <h2 id="pay-title" class="sheet__title">No tienes un monto sugerido</h2>
+    <p>La familia acordó no sugerirte un monto. Si aun así quieres cooperar, puedes hacerlo aquí con lo que quieras.</p>
+    {% else %}
+    <p class="sheet__hello" id="pay-title">{% first_name contributor.name %}, lo sugerido para ti es</p>
+    <p class="sheet__amount num">{{ pending_cents|mxn_short }}</p>
+    <p class="sheet__sub">Es una sugerencia: coopera con lo que puedas.</p>
+    {% endif %}
+    {% include "funerals/partials/pay_form.html" %}
+  {% endif %}
+
+  {% if simulated_request %}
+  <form class="simulator" method="post" action="{% url 'contributor_simulate' contributor.token %}">
+    {% csrf_token %}
+    <p>Cobro simulado: {{ simulated_request.amount_cents|mxn_short }} con {{ simulated_request.channel_phrase }}. Márcalo como pagado para probar lo que sigue.</p>
+    <button class="btn btn--small" type="submit">Simular pago</button>
+  </form>
   {% endif %}
 </section>
 
-{% if state == "open" or state == "waiting" or card_return or state == "closed" and service.payments_only %}
+{% if state == "open" or state == "excused" or state == "waiting" or card_return or state == "closed" and service.payments_only %}
 <div hidden hx-get="{% url 'contributor_status' contributor.token %}?v={{ version }}" hx-trigger="every {% if state == 'waiting' %}4s{% else %}8s{% endif %}" hx-swap="none"></div>
 {% endif %}
 {% endblock %}

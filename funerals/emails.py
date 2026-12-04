@@ -133,10 +133,12 @@ def render(notice: Notice) -> Email:
 
 def service_notice(service: FuneralService, status: str) -> Email:
     """The email staff get when a service is confirmed (deposit covered) or settled (fully paid)."""
-    rows = [r for r in presenters.contributor_rows(service) if r.state != "excused"]
+    rows = [r for r in presenters.contributor_rows(service) if r.state != "excused" or r.paid_cents]
     progress = presenters.progress_for(service)
     people = len(rows)
-    paid_people = sum(1 for r in rows if r.paid_cents > 0)
+    gifts = presenters.outside_gifts(service)
+    outside = presenters.outside_people(gifts, service)
+    paid_people = sum(1 for r in rows if r.paid_cents > 0) + outside
     settled = status == FuneralService.SETTLED
     wake = [Fact("Velación", _day(service.wake_starts_at).capitalize(), _hour(service.wake_starts_at))] if service.wake_starts_at else []
     money = {
@@ -156,34 +158,39 @@ def service_notice(service: FuneralService, status: str) -> Email:
             preheader=f"Se reunieron {money['amount']}. No queda nada pendiente por cobrar.",
             chip=FuneralService.SETTLED,
             headline=f"El servicio de {service.deceased_name} quedó liquidado",
-            lede="La familia terminó de pagar. No queda nada pendiente por cobrar.",
+            lede=(
+                "Entre la familia y quienes la acompañaron se cubrió el servicio. No queda nada pendiente por cobrar."
+                if outside
+                else "La familia terminó de cubrir el servicio. No queda nada pendiente por cobrar."
+            ),
             facts=[
                 Fact("Anticipo cubierto", _day(service.confirmed_at).capitalize(), _hour(service.confirmed_at)),
                 Fact("Liquidado", _day(service.settled_at).capitalize(), _hour(service.settled_at)),
                 *wake,
             ],
             list_title="Quién cooperó",
-            list_rows=[(r.contributor.name, r.paid_cents) for r in rows if r.paid_cents > 0],
+            list_rows=[(r.contributor.name, r.paid_cents) for r in rows if r.paid_cents > 0]
+            + [(f"{g.name} (no es de la familia)" if not g.at_sala else g.name, g.amount_cents) for g in gifts],
             cta_label="Abrir el servicio",
         )
     else:
         pending_people = sum(1 for r in rows if r.pending_cents > 0)
         notice = Notice(
             subject=f"Servicio confirmado: {service.deceased_name} ({service.folio})",
-            preheader=f"La familia cubrió el anticipo de {money['deposit']}. Faltan {_short_mxn(progress.pending_cents)}.",
+            preheader=f"Se cubrió el anticipo de {money['deposit']}. Faltan {_short_mxn(progress.pending_cents)}.",
             chip=FuneralService.CONFIRMED,
             headline=f"El servicio de {service.deceased_name} quedó confirmado",
-            lede="La familia ya cubrió el anticipo. Lo que falta se sigue cobrando por CoDi y te avisamos cuando quede liquidado.",
+            lede="Ya se cubrió el anticipo. Lo que falta se sigue reuniendo por CoDi y te avisamos cuando quede liquidado.",
             facts=[
                 Fact("Anticipo", money["deposit"], "cubierto"),
                 Fact(
                     "Falta por cobrar",
                     _short_mxn(progress.pending_cents),
-                    f"{pending_people} {'persona' if pending_people == 1 else 'personas'}" if pending_people else "",
+                    f"{pending_people} {'persona' if pending_people == 1 else 'personas'} sin cooperar" if pending_people else "",
                 ),
                 *wake,
             ],
-            list_title="Falta que paguen",
+            list_title="Todavía no cooperan (monto sugerido)",
             list_rows=[(r.contributor.name, r.pending_cents) for r in rows if r.pending_cents > 0],
             cta_label="Abrir el servicio",
         )
@@ -208,7 +215,7 @@ def test_notice(home: FuneralHome) -> Email:
                 "con lo que se ha reunido y quién falta por pagar."
             ),
             candle_states=["lit", "lit", "kindling", "waiting", "unlit"],
-            candles_label="Cada vela es un familiar: se enciende cuando paga su parte",
+            candles_label="Cada vela es un familiar: se enciende cuando coopera",
             home=home,
             cta_label="Ir al panel",
             cta_url=absolute(reverse("dashboard")),

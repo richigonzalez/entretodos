@@ -11,7 +11,7 @@
   <p class="meter__note">
     {% if service.status == "settled" %}El servicio quedó liquidado. Gracias a todos.
     {% elif service.status == "cancelled" %}El servicio se canceló.
-    {% elif progress.deposit_met %}El anticipo está cubierto y el servicio, confirmado. Faltan {{ progress.pending_cents|mxn_short }} para liquidar.
+    {% elif progress.deposit_met %}El anticipo está cubierto y el servicio, confirmado. Faltan {{ progress.pending_cents|mxn_short }} para liquidar{% if service.settle_by_ahead %} antes del {{ service.settle_by_ahead|date:"j \d\e F, H:i"|lower }}&nbsp;h{% endif %}.
     {% else %}Faltan {{ progress.deposit_missing_cents|mxn_short }} para el anticipo que confirma el servicio{% if service.payment_deadline_at %}, antes del {{ service.payment_deadline_at|date:"j \d\e F, H:i"|lower }}&nbsp;h{% endif %}.{% endif %}
   </p>
 </div>

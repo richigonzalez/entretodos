@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import quote
 
 import qrcode
@@ -54,32 +55,31 @@ def progress_for(service: FuneralService) -> Progress:
 @dataclass(frozen=True)
 class ContributorRow:
     contributor: Contributor
-    paid_cents: int
-    pending_cents: int
-    state: str  # paid | partial | waiting | pending | excused
+    paid_cents: int  # everything this person gave
+    pending_cents: int  # what is still suggested to them: nothing once they gave any amount
+    state: str  # paid | waiting | pending | excused
     live_request_channel: str = ""
 
     @property
     def candle(self) -> str:
-        """Veladora state: lit when they paid, kindling for a partial payment, ember while waiting."""
-        return {"paid": "lit", "partial": "kindling", "waiting": "waiting", "pending": "unlit", "excused": "unlit"}[self.state]
+        """Veladora state: lit once they cooperated with any amount, ember while a charge waits."""
+        return {"paid": "lit", "waiting": "waiting", "pending": "unlit", "excused": "unlit"}[self.state]
 
     @property
     def state_label(self) -> str:
         return {
-            "paid": "Pagó",
-            "partial": "Pagó una parte",
+            "paid": "Cooperó",
             "waiting": "Solicitud enviada",
             "pending": "Pendiente",
-            "excused": "Sin parte asignada",
+            "excused": "Sin monto sugerido",
         }[self.state]
 
 
 def contributor_rows(service: FuneralService) -> list[ContributorRow]:
-    contributors = list(service.contributors.all())
+    contributors = list(service.family())
     paid: dict[int, int] = {}
-    for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "applied_to_share_cents"):
-        paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["applied_to_share_cents"]
+    for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "amount_cents"):
+        paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["amount_cents"]
     live: dict[int, str] = {}
     for req in service.requests.filter(status="pending", contributor__isnull=False).order_by("created_at"):
         if req.is_live:
@@ -87,15 +87,13 @@ def contributor_rows(service: FuneralService) -> list[ContributorRow]:
     rows = []
     for c in contributors:
         p = paid.get(c.pk, 0)
-        pending = max(0, c.share_cents - p)
-        if c.excused:
-            state = "excused"
-        elif c.share_cents > 0 and pending == 0:
+        pending = 0 if p > 0 else max(0, c.share_cents)
+        if p > 0:
             state = "paid"
         elif c.pk in live:
             state = "waiting"
-        elif p > 0:
-            state = "partial"
+        elif c.excused:
+            state = "excused"
         else:
             state = "pending"
         rows.append(ContributorRow(c, p, pending, state, live.get(c.pk, "")))
@@ -108,7 +106,7 @@ def candles(
     """One veladora per relative who takes part; names and amounts only when the family allows it."""
     out = []
     for row in rows:
-        if row.state == "excused":
+        if row.state == "excused" and not row.paid_cents:
             continue
         mine = me is not None and row.contributor.pk == me.pk
         name = ""
@@ -123,10 +121,61 @@ def candles(
     return out
 
 
+def unsuggested_cents(service: FuneralService, rows: list[ContributorRow]) -> int:
+    """What is missing but suggested to nobody: someone gave less, and shortfalls are never pushed onto others."""
+    if not service.is_open:
+        return 0
+    return max(0, service.pending_cents - sum(r.pending_cents for r in rows))
+
+
 def candles_label(rows: list[ContributorRow]) -> str:
     active = [r for r in rows if r.state != "excused"]
     lit = sum(1 for r in active if r.state == "paid")
     return f"{lit} de {len(active)} familiares ya cooperaron"
+
+
+@dataclass(frozen=True)
+class OutsideGift:
+    """A cooperation from someone outside the family: by link (with their name) or at the wake-room screen."""
+
+    name: str
+    amount_cents: int
+    message: str
+    paid_at: datetime
+    at_sala: bool
+
+
+def outside_gifts(service: FuneralService) -> list[OutsideGift]:
+    gifts = []
+    for p in service.payments.select_related("contributor", "request").order_by("-paid_at"):
+        c = p.contributor
+        if c is not None and c.is_guest:
+            gifts.append(
+                OutsideGift(c.name or "Alguien que prefirió no dar su nombre", p.amount_cents, c.message, p.paid_at, at_sala=False)
+            )
+        elif c is None and p.request is not None and p.request.created_by == "sala":
+            gifts.append(OutsideGift("En la sala de velación", p.amount_cents, "", p.paid_at, at_sala=True))
+    return gifts
+
+
+def outside_people(gifts: list[OutsideGift], service: FuneralService) -> int:
+    """How many people outside the family cooperated: a guest who paid twice counts once."""
+    named = service.payments.filter(contributor__role=Contributor.GUEST).values("contributor").distinct().count()
+    return named + sum(1 for g in gifts if g.at_sala)
+
+
+def people_who_cooperated(service: FuneralService) -> int:
+    """Relatives and others who gave something; each payment at the wake-room screen counts as one person."""
+    named = service.payments.filter(contributor__isnull=False).values("contributor").distinct().count()
+    at_sala = service.payments.filter(contributor__isnull=True, request__created_by="sala").count()
+    return named + at_sala
+
+
+def guest_message(service: FuneralService, url: str) -> str:
+    return (
+        f"Si quieres acompañar a la familia de {service.deceased_name} con una cooperación para el servicio, "
+        f"puedes hacerlo aquí desde la app de tu banco, con lo que quieras: {url}"
+    )
 
 
 def share_message(contributor: Contributor, url: str) -> str:
@@ -136,8 +185,10 @@ def share_message(contributor: Contributor, url: str) -> str:
         f"Estamos cooperando entre todos para el servicio de {service.deceased_name}.",
     ]
     if contributor.pending_cents > 0:
-        lines.append(f"Tu parte es de {domain.format_mxn(contributor.pending_cents)}.")
-    lines.append(f"Puedes pagar desde tu banco con CoDi aquí: {url}")
+        lines.append(
+            f"Lo sugerido para ti es {domain.format_mxn(contributor.pending_cents)}, pero puedes poner más o menos, lo que puedas."
+        )
+    lines.append(f"Puedes cooperar desde la app de tu banco con CoDi aquí: {url}")
     return " ".join(lines)
 
 
@@ -193,7 +244,7 @@ def receipt_pdf(payment: Payment) -> bytes:
     rows = [
         ("Folio", payment.receipt_number),
         ("Servicio", f"{service.folio}  {service.deceased_name}"),
-        ("Aporto", payment.contributor.name if payment.contributor else "Sin asignar"),
+        ("Cooperó", payment.contributor.name if payment.contributor else "Sin asignar"),
         ("Fecha", paid_at.strftime("%d/%m/%Y %H:%M")),
         ("Forma de pago", payment.get_method_display()),
     ]

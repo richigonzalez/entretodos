@@ -11,29 +11,32 @@
 
 <section class="sheet" aria-labelledby="share-title">
   <h2 id="share-title" class="sheet__title">Manda a cada familiar su enlace</h2>
-  <p class="muted">Cada quien ve solo su parte y paga desde la app de su banco. Cuando alguien paga, su veladora se enciende.</p>
+  <p class="muted">Cada quien ve lo sugerido para sí y coopera con lo que pueda desde la app de su banco. Cuando alguien coopera, su veladora se enciende.</p>
   <ul class="people">
     {% for p in people %}{% with row=p.row c=p.row.contributor %}
     <li class="person person--{{ row.state }}">
       {% include "funerals/partials/veladora.html" with state=row.candle size="mini" %}
       <div class="person__who">
         <span class="person__name">{{ c.name }}{% if c.is_coordinator %} <span class="muted">(tú)</span>{% endif %}</span>
-        <span class="person__meta">{% if c.relationship %}{{ c.relationship }}, {% endif %}{% if row.state == "excused" %}sin parte asignada{% else %}{{ c.share_cents|mxn_short }}{% endif %}</span>
+        <span class="person__meta">{% if c.relationship %}{{ c.relationship }}, {% endif %}{% if row.paid_cents %}cooperó con {{ row.paid_cents|mxn_short }}{% elif row.state == "excused" %}sin monto sugerido{% else %}sugerido {{ c.share_cents|mxn_short }}{% endif %}</span>
       </div>
       <span class="chip chip--{{ row.state }}">{{ row.state_label }}</span>
-      {% if row.state != "paid" and row.state != "excused" and service.is_open %}
+      {% if c.is_coordinator and service.is_open and progress.pending_cents %}
       <div class="person__actions">
-        {% if c.is_coordinator %}
-          <a class="btn btn--small btn--primary" href="{{ c.get_absolute_url }}">Pagar mi parte</a>
-        {% else %}
-          <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
-          <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
-        {% endif %}
+        <a class="btn btn--small btn--primary" href="{{ c.get_absolute_url }}">{% if row.paid_cents %}Cooperar con más{% else %}Cooperar{% endif %}</a>
+      </div>
+      {% elif row.state != "paid" and row.state != "excused" and service.is_open and not c.is_coordinator %}
+      <div class="person__actions">
+        <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+        <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
       </div>
       {% endif %}
     </li>
     {% endwith %}{% endfor %}
   </ul>
+  {% if unsuggested and service.is_open %}
+  <p class="callout">Faltan {{ unsuggested|mxn_short }} que ya no se le sugieren a nadie, porque hubo quien cooperó con menos. Puedes cubrirlo tú, pedirle a alguien que ponga más o compartir el enlace para otras personas.</p>
+  {% endif %}
 
   {% if add_form and service.is_open %}
   <details class="disclosure">
@@ -43,10 +46,34 @@
       {% include "funerals/partials/field.html" with field=add_form.name %}
       {% include "funerals/partials/field.html" with field=add_form.relationship %}
       {% include "funerals/partials/field.html" with field=add_form.phone %}
-      <p class="hint">Al agregar a alguien, las partes de quienes no han pagado se vuelven a dividir.</p>
+      <p class="hint">Al agregar a alguien, lo sugerido a quienes todavía no cooperan se vuelve a calcular.</p>
       <button class="btn btn--primary" type="submit">Agregar familiar</button>
     </form>
   </details>
+  {% endif %}
+</section>
+
+<section class="sheet" aria-labelledby="outside-title">
+  <h2 id="outside-title" class="sheet__title">Para quien quiera cooperar</h2>
+  <p class="muted">En el velorio, amigos y conocidos suelen ofrecer ayuda. Comparte este enlace o pon la pantalla de la sala: cada quien escribe con cuánto quiere cooperar, y lo que llegue baja lo sugerido a quienes todavía no cooperan.</p>
+  {% if service.is_open and progress.pending_cents %}
+  <div class="copyline"><input readonly value="{{ guest_url }}" aria-label="Enlace para cooperar"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ guest_url }}">Copiar</button></div>
+  <div class="button-row">
+    <a class="btn btn--small btn--whatsapp" href="{{ guest_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <a class="btn btn--small btn--quiet" href="{{ service.get_sala_url }}" target="_blank" rel="noopener">Abrir pantalla para la sala</a>
+  </div>
+  {% endif %}
+  {% if gifts %}
+  <h3 class="gifts__title">{% if outside_count == 1 %}Ya cooperó una persona que no es de la familia{% else %}Ya cooperaron {{ outside_count }} personas que no son de la familia{% endif %}</h3>
+  <ul class="gifts">
+    {% for g in gifts %}
+    <li class="gift">
+      <span class="gift__who">{{ g.name }}</span>
+      <span class="gift__amount num">{{ g.amount_cents|mxn_short }}</span>
+      {% if g.message %}<p class="gift__words">«{{ g.message }}»</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
   {% endif %}
 </section>
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
@@ -55,16 +56,49 @@ def maybe_refresh(service: FuneralService) -> None:
         services.refresh_service(service)
 
 
-def push_budget_spent(request: HttpRequest) -> bool:
-    """Counts one CoDi request from this address; True once it went over the hourly limit."""
-    key = f"push-ip:{client_ip(request)}"
-    if cache.add(key, 1, settings.PUSH_WINDOW_SECONDS):
-        return False
+def _spend(key: str, limit: int, window: int) -> bool:
+    """Counts one use of a limited resource; True once the count went over the limit."""
+    if cache.add(key, 1, window):
+        return limit < 1
     try:
-        return cache.incr(key) > settings.PUSHES_PER_HOUR_PER_IP
+        return cache.incr(key) > limit
     except ValueError:  # expired between add() and incr()
-        cache.add(key, 1, settings.PUSH_WINDOW_SECONDS)
+        cache.add(key, 1, window)
         return False
+
+
+def push_budget_spent(request: HttpRequest, *, service: FuneralService | None = None) -> bool:
+    """Counts one CoDi request from this address; True once it went over the hourly limit.
+
+    Requests from people outside the family are counted per service and with a higher limit:
+    at a wake, many guests share the chapel's wifi or the same mobile carrier address.
+    """
+    if service is not None:
+        key, limit = f"push-ip:{service.pk}:{client_ip(request)}", settings.GUEST_PUSHES_PER_HOUR_PER_IP
+    else:
+        key, limit = f"push-ip:{client_ip(request)}", settings.PUSHES_PER_HOUR_PER_IP
+    return _spend(key, limit, settings.PUSH_WINDOW_SECONDS)
+
+
+def guest_budget_spent(request: HttpRequest, service: FuneralService) -> bool:
+    """Counts one new person outside the family; per address and per service, so nobody can flood it."""
+    by_address = _spend(f"guest-ip:{service.pk}:{client_ip(request)}", settings.GUESTS_PER_HOUR_PER_IP, 60 * 60)
+    by_service = _spend(f"guest-service:{service.pk}", settings.GUESTS_PER_HOUR_PER_SERVICE, 60 * 60)
+    return by_address or by_service
+
+
+def _phone_key(service: FuneralService, phone: str) -> str:
+    digest = hashlib.sha256(f"{settings.SECRET_KEY}:{phone}".encode()).hexdigest()[:32]
+    return f"guest-phone:{service.home_id}:{digest}"
+
+
+def phone_pushes_exhausted(service: FuneralService, phone: str) -> bool:
+    """A cooperation link can be opened by anyone: cap how many charges one phone receives per day."""
+    return cache.get(_phone_key(service, phone), 0) >= settings.GUEST_PUSHES_PER_PHONE_PER_DAY
+
+
+def record_phone_push(service: FuneralService, phone: str) -> None:
+    _spend(_phone_key(service, phone), settings.GUEST_PUSHES_PER_PHONE_PER_DAY, 24 * 60 * 60)
 
 
 def is_htmx(request: HttpRequest) -> bool:

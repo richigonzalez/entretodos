@@ -9,6 +9,7 @@ from typing import Any
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 
 from . import domain
 from .models import Contributor, FuneralHome, FuneralService, Package
@@ -38,7 +39,8 @@ class MoneyField(forms.CharField):
 
     def prepare_value(self, value: Any) -> Any:
         if isinstance(value, int):
-            return f"{value / 100:.2f}"
+            pesos, cents = divmod(value, 100)
+            return f"{pesos:,}" if not cents else f"{pesos:,}.{cents:02d}"
         return value
 
 
@@ -97,6 +99,12 @@ class ServiceForm(forms.Form):
     )
     deposit_pct = forms.IntegerField(label="Anticipo para confirmar (%)", min_value=0, max_value=100)
     payment_deadline_at = forms.DateTimeField(label="Fecha límite del anticipo", required=False, widget=DateTimeLocalInput())
+    settle_by_at = forms.DateTimeField(
+        label="Liquidar antes de",
+        required=False,
+        widget=DateTimeLocalInput(),
+        help_text="Por ejemplo, la salida del cortejo. La familia lo ve como la hora para terminar de pagar.",
+    )
     wake_location = forms.CharField(label="Lugar de la velación", max_length=200, required=False)
     wake_starts_at = forms.DateTimeField(label="Inicio de la velación", required=False, widget=DateTimeLocalInput())
     notes_for_family = forms.CharField(
@@ -118,6 +126,12 @@ class ServiceForm(forms.Form):
         self.fields["package"].queryset = home.packages.filter(active=True)
         self.fields["package"].label_from_instance = lambda p: f"{p.name} ({domain.format_mxn(p.price_cents)})"
         self.fields["deposit_pct"].initial = home.default_deposit_pct
+
+    def clean_settle_by_at(self) -> Any:
+        value = self.cleaned_data.get("settle_by_at")
+        if value and value <= timezone.now():
+            raise forms.ValidationError("Elige una fecha y hora que todavía no pasen.")
+        return value
 
     def clean_extra_lines(self) -> list[tuple[str, int]]:
         try:
@@ -150,7 +164,33 @@ class ContributorForm(forms.Form):
 
 
 class PushForm(forms.Form):
+    """One form for every way to pay: the amount someone chooses, and their phone for CoDi."""
+
+    amount = MoneyField(label="¿Con cuánto quieres cooperar?", required=False)
     phone = PhoneField(label="Tu celular", required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["amount"].widget.attrs.update({"placeholder": "", "aria-describedby": "amount-hint"})
+
+
+class GuestForm(forms.Form):
+    """Someone outside the family: they choose the amount; name and words are optional."""
+
+    amount = MoneyField(label="¿Con cuánto quieres cooperar?")
+    name = forms.CharField(label="Tu nombre", max_length=120, required=False)
+    message = forms.CharField(
+        label="Unas palabras para la familia",
+        max_length=280,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 280}),
+    )
+    phone = PhoneField(label="Tu celular", required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["amount"].widget.attrs.update({"placeholder": "", "aria-describedby": "amount-hint"})
+        self.fields["name"].widget.attrs.update({"autocomplete": "name"})
 
 
 class FamilyAccessForm(forms.Form):
@@ -174,7 +214,7 @@ class ManualPaymentForm(forms.Form):
 
     def __init__(self, *args: Any, service: FuneralService, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["contributor"].queryset = service.contributors.all()
+        self.fields["contributor"].queryset = service.family()
 
 
 class HomeSettingsForm(forms.ModelForm):
