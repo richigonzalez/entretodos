@@ -62,11 +62,14 @@
   <section class="block">
     <h2>Avisos por correo</h2>
     <p class="muted">El equipo recibe un correo cuando una familia cubre el anticipo y cuando el servicio queda liquidado.</p>
+    {% if locked %}<p class="hint">Los de la cuenta de demostración llegan al buzón del equipo de EntreTodos.</p>
+    {% else %}
     {% if team_emails %}<p class="hint">Se envían a {{ team_emails|join:", " }}.</p>{% endif %}
     <form method="post" action="{% url 'test_email' %}">
       {% csrf_token %}
       <div class="form-actions"><button class="btn" type="submit">Enviar correo de prueba</button></div>
     </form>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

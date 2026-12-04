@@ -58,7 +58,7 @@
   </ol>
 </section>
 {% endif %}
-{% if service.is_open %}
+{% if service.is_open or service.payments_only %}
 <div hidden hx-get="{% url 'family_status' service.family_token %}?v={{ version }}" hx-trigger="every 8s" hx-swap="none"></div>
 {% endif %}
 {% endblock %}
