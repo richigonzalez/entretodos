@@ -9,7 +9,7 @@
     {% if service.payments_only %}<p class="callout">Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi. Se puede cobrar y pagar, pero no editar, para que siga listo para el siguiente jurado.</p>{% endif %}
     {% if service.is_demo %}<p class="callout">Servicio de demostración con datos ficticios. Los cobros por CoDi y tarjeta están desactivados para no cobrarle a nadie por error.</p>{% endif %}
   </div>
-  <span class="chip chip--{{ service.status }} chip--large">{{ service.get_status_display }}</span>
+  {% include "funerals/staff/partials/status_chip.html" %}
 </div>
 
 <div class="detail-grid">
@@ -38,29 +38,7 @@
     </details>
     {% endif %}
 
-    <section class="block" aria-labelledby="payments-title">
-      <h2 id="payments-title">Pagos recibidos</h2>
-      {% if payments %}
-      <div class="table-scroll">
-      <table class="ledger">
-        <thead><tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Forma</th><th scope="col" class="num">Monto</th><th scope="col">Rastreo</th></tr></thead>
-        <tbody>
-        {% for pay in payments %}
-          <tr>
-            <td>{{ pay.paid_at|date:"j M H:i"|lower }}</td>
-            <td>{{ pay.contributor.name|default:"Sin asignar" }}{% if pay.excess_cents %} <span class="muted">({{ pay.excess_cents|mxn }} de más)</span>{% endif %}</td>
-            <td>{{ pay.get_method_display }}{% if pay.source == "manual" %} <span class="muted">a mano</span>{% endif %}</td>
-            <td class="num">{{ pay.amount_cents|mxn }}</td>
-            <td class="muted">{{ pay.tracking_key|default:pay.reference }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      {% else %}
-      <p class="muted">Aún no hay pagos. En cuanto alguien pague con CoDi aparece aquí, sin recargar la página.</p>
-      {% endif %}
-    </section>
+    {% include "funerals/staff/partials/payments.html" %}
 
     <section class="block" aria-labelledby="concepts-title">
       <h2 id="concepts-title">Conceptos</h2>
@@ -122,12 +100,7 @@
     </details>
     {% endif %}
 
-    <section class="side-card">
-      <h2>Movimientos</h2>
-      <ol class="timeline__list">
-        {% for a in activities %}<li><time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|date:"j M, H:i"|lower }}</time><span>{{ a.message }}</span></li>{% empty %}<li class="muted">Sin movimientos.</li>{% endfor %}
-      </ol>
-    </section>
+    {% include "funerals/staff/partials/activity.html" %}
 
     <section class="side-card side-card--quiet">
       {% if pey_live %}<form method="post" action="{% url 'service_sync' service.pk %}">{% csrf_token %}<button class="btn btn--quiet btn--block" type="submit">Consultar pagos en pey</button></form>{% endif %}

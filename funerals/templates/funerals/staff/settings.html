@@ -2,13 +2,14 @@
 {% load entretodos %}
 {% block title %}Ajustes | EntreTodos{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Ajustes</h1></div></div>
+<div class="page-head"><div><h1>Ajustes</h1>{% if locked %}<p class="callout">La cuenta de demostración es compartida con el jurado, así que estos ajustes son de solo lectura. En una funeraria real aquí se cambian los datos, los paquetes y las opciones de cobro.</p>{% endif %}</div></div>
 <div class="settings-grid">
   <section class="block">
     <h2>La funeraria</h2>
     <form method="post" class="stack">
       {% csrf_token %}
       <input type="hidden" name="section" value="home">
+      <fieldset class="plain-fieldset stack"{% if locked %} disabled{% endif %}>
       {% include "funerals/partials/field.html" with field=form.name %}
       <div class="row">
         {% include "funerals/partials/field.html" with field=form.phone %}
@@ -24,6 +25,7 @@
       <p class="hint check-hint">{{ form.allow_card.help_text }}</p>
       <label class="check">{{ form.coordinator_can_edit }} {{ form.coordinator_can_edit.label }}</label>
       <div class="form-actions"><button class="btn btn--primary" type="submit">Guardar cambios</button></div>
+      </fieldset>
     </form>
   </section>
 
@@ -37,7 +39,7 @@
         <tr{% if not p.active %} class="is-off"{% endif %}>
           <td><strong>{{ p.name }}</strong>{% if p.description %}<br><span class="muted">{{ p.description }}</span>{% endif %}</td>
           <td class="num">{{ p.price_cents|mxn_short }}</td>
-          <td class="actions"><form method="post" action="{% url 'package_toggle' p.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if p.active %}Ocultar{% else %}Mostrar{% endif %}</button></form></td>
+          <td class="actions">{% if not locked %}<form method="post" action="{% url 'package_toggle' p.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if p.active %}Ocultar{% else %}Mostrar{% endif %}</button></form>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -46,12 +48,14 @@
     <form method="post" class="stack">
       {% csrf_token %}
       <input type="hidden" name="section" value="package">
+      <fieldset class="plain-fieldset stack"{% if locked %} disabled{% endif %}>
       <div class="row">
         {% include "funerals/partials/field.html" with field=package_form.name %}
         {% include "funerals/partials/field.html" with field=package_form.price %}
       </div>
       {% include "funerals/partials/field.html" with field=package_form.description %}
       <div class="form-actions"><button class="btn" type="submit">Agregar paquete</button></div>
+      </fieldset>
     </form>
   </section>
 

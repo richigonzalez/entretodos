@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
@@ -20,6 +21,14 @@ def _account_key(username: str) -> str:
 
 def _ip_key(request: HttpRequest) -> str:
     return "login-fail:ip:" + client_ip(request)
+
+
+def _shared_demo_account(username: str) -> bool:
+    """The jury shares one demo login: a stranger's typos must not lock every judge out.
+
+    Its per-IP limit still applies, and nothing else is in that account that a guess could reach.
+    """
+    return get_user_model().objects.filter(username__iexact=username.strip(), membership__home__connection_locked=True).exists()
 
 
 def _failures(key: str) -> int:
@@ -40,10 +49,9 @@ class ThrottledLoginView(LoginView):
 
     def _locked(self) -> bool:
         username = self.request.POST.get("username", "")
-        return (
-            _failures(_account_key(username)) >= settings.LOGIN_MAX_FAILURES
-            or _failures(_ip_key(self.request)) >= settings.LOGIN_MAX_FAILURES_PER_IP
-        )
+        if _failures(_ip_key(self.request)) >= settings.LOGIN_MAX_FAILURES_PER_IP:
+            return True
+        return _failures(_account_key(username)) >= settings.LOGIN_MAX_FAILURES and not _shared_demo_account(username)
 
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         if self._locked():

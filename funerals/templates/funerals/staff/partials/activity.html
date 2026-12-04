@@ -1,0 +1,6 @@
+<section id="activity" class="side-card"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2>Movimientos</h2>
+  <ol class="timeline__list">
+    {% for a in activities %}<li><time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|date:"j M, H:i"|lower }}</time><span>{{ a.message }}</span></li>{% empty %}<li class="muted">Sin movimientos.</li>{% endfor %}
+  </ol>
+</section>

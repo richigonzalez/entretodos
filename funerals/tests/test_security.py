@@ -99,3 +99,20 @@ def test_rotate_field_encryption_rewrites_every_secret(settings, home, service, 
     settings.SECRET_KEY = "other-" + "z" * 50  # the old derived key is gone: only the new key can read them
     assert home.pey_api_key == "sk_test_home"
     assert jorge.phone == "5500000002"
+
+
+def test_strangers_cannot_lock_the_shared_demo_account(client, staff_user, home, settings):
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    for n in range(settings.LOGIN_MAX_FAILURES + 2):
+        login(client, "equivocada", HTTP_X_REAL_IP=f"203.0.113.{n}", REMOTE_ADDR=f"203.0.113.{n}")
+    assert login(client, PASSWORD).status_code == 302
+
+
+def test_the_shared_demo_account_keeps_the_per_address_limit(client, staff_user, home, settings):
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    settings.LOGIN_MAX_FAILURES_PER_IP = 3
+    for _ in range(3):
+        login(client, "equivocada")
+    assert login(client, PASSWORD).status_code == 429

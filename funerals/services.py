@@ -30,6 +30,7 @@ PUSH_COOLDOWN = timedelta(minutes=10)
 PUSH_DAILY_LIMIT = 3
 EXPIRY_GRACE = timedelta(seconds=60)
 RESYNC_AFTER = timedelta(seconds=30)
+LINK_RESYNC_WINDOW = timedelta(hours=24)
 DEMO_REF_PREFIX = "demo-"
 TEST_CHARGE_CENTS = 1
 
@@ -187,7 +188,7 @@ def set_excused(contributor: Contributor, excused: bool, actor: str) -> None:
     contributor.excused = excused
     contributor.save(update_fields=["excused"])
     recompute_shares(contributor.service)
-    message = f"{contributor.name} ya no coopera en este servicio." if excused else f"{contributor.name} vuelve a cooperar."
+    message = f"{contributor.name} queda sin parte asignada." if excused else f"{contributor.name} vuelve a tener parte asignada."
     log_activity(contributor.service, actor, "excused", message)
 
 
@@ -407,6 +408,9 @@ def request_link(contributor: Contributor, actor: str, success_url: str, back_ur
     _refuse_demo(service, "link")
     if not service.home.allow_card:
         raise NotAllowed("La funeraria no acepta pagos con tarjeta.")
+    if service.payments_only:
+        # A $1.00 card charge is below what card processors accept; the jury tests CoDi.
+        raise NotAllowed("El servicio del jurado solo acepta pagos con CoDi.")
     amount = _pending_for(contributor)
     if amount <= 0:
         raise NotAllowed("Esta persona ya cubrió su parte.")
@@ -588,7 +592,9 @@ def refresh_service(service: FuneralService) -> None:
     for req in pending:
         stale = req.last_synced_at is None or req.last_synced_at < now - RESYNC_AFTER
         expired = req.expires_at is not None and req.expires_at + EXPIRY_GRACE < now
-        if stale and settings.PEY_LIVE and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK):
+        # Payment links never expire: only look them up while the payer is likely still at checkout.
+        recent_link = req.channel == PaymentRequest.LINK and req.created_at > now - LINK_RESYNC_WINDOW
+        if stale and settings.PEY_LIVE and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK or recent_link):
             try:
                 sync_request(req)
             except (PeyError, PeyUnavailable, NotAllowed) as exc:
