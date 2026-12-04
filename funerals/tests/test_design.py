@@ -125,3 +125,25 @@ def test_seed_includes_a_jury_service_that_charges_one_peso_for_real(db, client,
     monkeypatch.setattr(svc, "client_for", lambda home: calls.append(home) or (_ for _ in ()).throw(svc.NotAllowed("x")))
     client.post("/a/jurado-2/qr/")
     assert calls, "the jury service must reach pey, unlike the demo services"
+
+
+def test_migration_flags_the_jury_service_seeded_before_the_locks(db):
+    import importlib
+
+    from django.apps import apps
+
+    from funerals.models import FuneralService
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    FuneralService.objects.filter(pk=jury.pk).update(payments_only=False)
+    FuneralHome.objects.filter(pk=jury.home_id).update(connection_locked=False)
+    other = FuneralHome.objects.create(name="Otra funeraria", email=seed_demo.DEMO_EMAIL)  # same address, no demo user
+
+    importlib.import_module("funerals.migrations.0005_flag_existing_jury_demo").flag(apps, None)
+
+    jury.refresh_from_db()
+    assert jury.payments_only and jury.home.connection_locked
+    assert not FuneralService.objects.exclude(pk=jury.pk).filter(payments_only=True).exists()
+    other.refresh_from_db()
+    assert not other.connection_locked
