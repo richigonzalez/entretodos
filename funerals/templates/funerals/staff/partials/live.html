@@ -33,7 +33,7 @@
             <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
             <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
           {% endif %}
-          {% if service.is_open and not c.is_coordinator and row.paid_cents == 0 %}
+          {% if service.is_open and not service.payments_only and not c.is_coordinator and row.paid_cents == 0 %}
             <form method="post" action="{% url 'contributor_excuse' service.pk c.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if c.excused %}Incluir{% else %}Excluir{% endif %}</button></form>
           {% endif %}
         </div></td>

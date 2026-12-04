@@ -379,7 +379,8 @@ class Command(BaseCommand):
             notes="Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi.",
             demo=False,
         )
-        FuneralService.objects.filter(pk=jury.pk).update(family_token=JURY_FAMILY_TOKEN)
+        FuneralService.objects.filter(pk=jury.pk).update(family_token=JURY_FAMILY_TOKEN, payments_only=True)
+        FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True)
         for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
             Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
 

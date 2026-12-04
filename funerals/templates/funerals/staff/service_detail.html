@@ -6,6 +6,7 @@
   <div>
     <p class="muted">{{ service.folio }}, {{ service.get_service_type_display|lower }}, creado el {{ service.created_at|date:"j \d\e F"|lower }}</p>
     <h1 class="display">{{ service.deceased_name }}</h1>
+    {% if service.payments_only %}<p class="callout">Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi. Se puede cobrar y pagar, pero no editar, para que siga listo para el siguiente jurado.</p>{% endif %}
     {% if service.is_demo %}<p class="callout">Servicio de demostración con datos ficticios. Los cobros por CoDi y tarjeta están desactivados para no cobrarle a nadie por error.</p>{% endif %}
   </div>
   <span class="chip chip--{{ service.status }} chip--large">{{ service.get_status_display }}</span>
@@ -15,7 +16,7 @@
   <div class="detail-main">
     {% include "funerals/staff/partials/live.html" %}
 
-    {% if service.is_open %}
+    {% if service.is_open and not service.payments_only %}
     <details class="disclosure">
       <summary>Ajustar cuánto pone cada quien</summary>
       <form method="post" action="{% url 'custom_shares' service.pk %}" class="stack">
@@ -96,7 +97,7 @@
     </section>
     {% endif %}
 
-    {% if service.is_open %}
+    {% if service.is_open and not service.payments_only %}
     <details class="side-card disclosure">
       <summary>Registrar un pago en mostrador</summary>
       <form method="post" action="{% url 'manual_payment' service.pk %}" class="stack">
@@ -130,7 +131,7 @@
 
     <section class="side-card side-card--quiet">
       {% if pey_live %}<form method="post" action="{% url 'service_sync' service.pk %}">{% csrf_token %}<button class="btn btn--quiet btn--block" type="submit">Consultar pagos en pey</button></form>{% endif %}
-      {% if service.is_open %}
+      {% if service.is_open and not service.payments_only %}
       <form method="post" action="{% url 'service_cancel' service.pk %}" data-confirm="¿Cancelar el servicio? Ya no se aceptarán pagos y los recibidos quedarán como saldo a devolver.">{% csrf_token %}<button class="linklike linklike--danger" type="submit">Cancelar servicio</button></form>
       {% endif %}
     </section>
