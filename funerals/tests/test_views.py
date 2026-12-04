@@ -496,3 +496,54 @@ def test_demo_service_in_panel_refuses_charges(staff_client, demo_service, pey):
     response = staff_client.post(reverse("staff_push", args=[demo_service.pk, person.pk]), follow=True)
     assert "Esto es una demostración" in response.content.decode()
     assert pey.calls == []
+
+
+# ---------------------------------------------------------------- jury service and demo account locks
+
+
+def test_jury_service_takes_payments_but_no_edits(staff_client, service, pey):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    jorge = contributor(service)
+    attempts = [
+        (reverse("contributor_add", args=[service.pk]), {"name": "Intruso", "relationship": "primo", "phone": ""}),
+        (reverse("contributor_excuse", args=[service.pk, jorge.pk]), {}),
+        (reverse("custom_shares", args=[service.pk]), {f"share_{jorge.pk}": "5000"}),
+        (reverse("manual_payment", args=[service.pk]), {"contributor": jorge.pk, "amount": "100", "method": "cash", "reference": ""}),
+        (reverse("service_cancel", args=[service.pk]), {}),
+    ]
+    for url, data in attempts:
+        response = staff_client.post(url, data, follow=True)
+        assert "se puede cobrar y pagar, pero no editar" in response.content.decode()
+    service.refresh_from_db()
+    jorge.refresh_from_db()
+    assert service.status != FuneralService.CANCELLED
+    assert service.contributors.count() == 3 and not jorge.excused
+    assert not Payment.objects.filter(service=service).exists()
+
+    page = staff_client.get(service.get_absolute_url()).content.decode()
+    assert "Registrar un pago en mostrador" not in page and "Cancelar servicio" not in page
+    assert staff_client.post(reverse("staff_push", args=[service.pk, jorge.pk])).status_code == 302
+    assert PaymentRequest.objects.filter(contributor=jorge).exists()  # charging still works
+
+
+def test_family_cannot_add_relatives_to_the_jury_service(client, service):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    coordinator = service.coordinator()
+    coordinator.phone = ""
+    coordinator.save()
+    client.post(service.get_family_url(), {"name": "Intruso", "relationship": "primo", "phone": ""})
+    assert not service.contributors.filter(name="Intruso").exists()
+
+
+def test_demo_account_connection_cannot_be_replaced(staff_client, home, pey):
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    before = home.pey_api_key_enc
+    page = staff_client.get(reverse("connection")).content.decode()
+    assert "conexión con pey fija" in page and 'name="api_key"' not in page
+    staff_client.post(reverse("connection"), {"api_key": "sk_live_other", "webhook_secret": ""})
+    home.refresh_from_db()
+    assert home.pey_api_key_enc == before
+    assert not pey.calls

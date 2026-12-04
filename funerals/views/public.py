@@ -251,7 +251,8 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
             error = "Esos dígitos no coinciden con el celular registrado."
         return render(request, "funerals/family_access.html", {"service": service, "form": form, "error": error}, status=200)
 
-    add_form = ContributorForm(request.POST or None) if service.home.coordinator_can_edit else None
+    can_add = service.home.coordinator_can_edit and not service.payments_only
+    add_form = ContributorForm(request.POST or None) if can_add else None
     if request.method == "POST":
         if add_form is None or not service.is_open:
             return redirect(service.get_family_url())

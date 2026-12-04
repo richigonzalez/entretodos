@@ -29,6 +29,8 @@ class FuneralHome(models.Model):
     qr_expiration_hours = models.PositiveSmallIntegerField("vigencia del QR (horas)", default=72)
     allow_card = models.BooleanField("permitir pago con tarjeta (link de pago)", default=True)
     coordinator_can_edit = models.BooleanField("el coordinador puede agregar familiares", default=True)
+    # The shared demo account: nobody can replace its pey key, so the jury's real charges keep working.
+    connection_locked = models.BooleanField("conexión fija (cuenta de demostración)", default=False)
     pey_api_key_enc = models.TextField(blank=True, default="")
     pey_webhook_secret_enc = models.TextField(blank=True, default="")
     webhook_token = models.CharField(max_length=64, unique=True, default=new_token)
@@ -141,6 +143,8 @@ class FuneralService(models.Model):
     family_token = models.CharField(max_length=64, unique=True, default=new_token)
     is_test = models.BooleanField(default=False, help_text="Servicio interno para la prueba de conexión con pey.")
     is_demo = models.BooleanField(default=False, help_text="Datos ficticios de la demostración: nunca se le cobra a nadie.")
+    # The jury's service: anyone can pay it, nobody can edit, cancel or mark it paid by hand.
+    payments_only = models.BooleanField("solo acepta pagos (servicio del jurado)", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

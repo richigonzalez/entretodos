@@ -32,6 +32,12 @@
 </ol>
 
 <div class="connection-grid">
+  {% if home.connection_locked %}
+  <section class="block">
+    <h2>Llaves</h2>
+    <p>La cuenta de demostración tiene la conexión con pey fija para que el jurado siempre pueda pagar. En una funeraria real aquí se pegan la API key y el secreto del webhook.</p>
+  </section>
+  {% else %}
   <section class="block">
     <h2>Llaves</h2>
     <form method="post" class="stack" autocomplete="off">
@@ -42,6 +48,7 @@
       <div class="form-actions"><button class="btn btn--primary" type="submit">Guardar</button></div>
     </form>
   </section>
+  {% endif %}
 {% endif %}
 
   <section class="block">
