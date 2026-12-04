@@ -98,4 +98,29 @@ def test_seed_reseeds_on_new_version_and_keeps_pey_connection(db, monkeypatch):
     assert reseeded.pey_api_key == "sk_live_demo"
     assert reseeded.webhook_token == token
     assert SeedMarker.objects.get(name="demo").version == seed_demo.DEMO_VERSION
-    assert FuneralService.objects.filter(home=reseeded).count() == 7
+    assert FuneralService.objects.filter(home=reseeded).count() == 8
+
+
+def test_seed_includes_a_jury_service_that_charges_one_peso_for_real(db, client, monkeypatch):
+    from funerals import services as svc
+    from funerals.models import Contributor, FuneralService
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    assert jury.is_demo is False
+    people = list(jury.contributors.order_by("id"))
+    assert len(people) == len(seed_demo.JURY_PEOPLE) == 12
+    assert {p.share_cents for p in people} == {seed_demo.JURY_SHARE_CENTS}
+    assert all(not p.phone_last4 for p in people)  # nobody gets a push at a made-up number
+    assert Contributor.objects.get(token="jurado-2").name == "Arturo Ramos"
+    assert jury.deposit_required_cents == 360  # confirmed after the fourth peso
+
+    page = client.get("/a/jurado-2/").content.decode()
+    assert "se cobra de verdad con CoDi" in page
+    assert "Demostración con datos ficticios" not in page
+    assert client.get("/f/jurado/").status_code == 200  # no phone on the coordinator: no 4-digit check
+
+    calls = []
+    monkeypatch.setattr(svc, "client_for", lambda home: calls.append(home) or (_ for _ in ()).throw(svc.NotAllowed("x")))
+    client.post("/a/jurado-2/qr/")
+    assert calls, "the jury service must reach pey, unlike the demo services"
