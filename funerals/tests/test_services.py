@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 from django.core import mail
+from django.core.mail import EmailMessage
 from django.utils import timezone
 
 from conftest import FakePey, make_staff
@@ -267,6 +268,7 @@ def test_deposit_confirms_and_total_settles_with_notifications(service, pey, sta
     assert service.confirmed_at is not None
     assert "confirmado" in mail.outbox[-1].subject
     assert mail.outbox[-1].to == [staff_user.email]
+    assert "quedó confirmado" in mail.outbox[-1].alternatives[0][0]
 
     with django_capture_on_commit_callbacks(execute=True):
         services.record_manual_payment(service, laura, laura.share_cents, "cash", "", staff_user)
@@ -298,7 +300,7 @@ def test_mail_server_failure_is_logged_not_raised(service, pey, staff_user, djan
     def broken(*args, **kwargs):
         raise smtplib.SMTPAuthenticationError(535, b"bad key")
 
-    monkeypatch.setattr(services, "send_mail", broken)
+    monkeypatch.setattr(EmailMessage, "send", broken)
     req = services.request_qr(service, "aportante", contributor=by_name(service, "Jorge Treviño"))
     with django_capture_on_commit_callbacks(execute=True):
         payment = services.record_payment(service.home, event_for(req, 1_000_000))
@@ -317,7 +319,7 @@ def test_test_email_goes_to_staff_and_reports_problems(home, settings, monkeypat
     def broken(*args, **kwargs):
         raise smtplib.SMTPDataError(550, b"domain not verified")
 
-    monkeypatch.setattr(services, "send_mail", broken)
+    monkeypatch.setattr(EmailMessage, "send", broken)
     with pytest.raises(services.NotAllowed, match="dominio"):
         services.send_test_email(home)
     settings.EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

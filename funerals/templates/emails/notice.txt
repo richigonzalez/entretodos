@@ -1,0 +1,21 @@
+{% load entretodos %}{% autoescape off %}{{ n.headline }}
+
+{{ n.lede }}
+{% if n.money %}
+{{ n.money.amount }} {{ n.money.of }} ({{ n.money.pct }}%)
+{% endif %}{% if n.facts %}
+{% for f in n.facts %}{{ f.label }}: {{ f.value }}{% if f.note %} ({{ f.note }}){% endif %}
+{% endfor %}{% endif %}{% if list_rows %}
+{{ n.list_title }}:
+{% for name, cents in list_rows %}- {{ name }}: {{ cents|mxn_short }}
+{% endfor %}{% if list_hidden %}y {{ list_hidden }} más en el panel
+{% endif %}{% endif %}{% if n.candles_label %}
+{{ n.candles_label }}.
+{% endif %}
+{{ n.cta_label }}: {{ n.cta_url }}
+
+--
+{% if n.home %}Recibes este aviso porque eres parte del equipo de {{ n.home.name }} en EntreTodos.{% else %}Recibes este aviso porque eres parte de un equipo en EntreTodos.{% endif %}
+Los pagos llegan directo a la cuenta de la funeraria por CoDi; EntreTodos no toca el dinero.
+{% if n.folio %}Folio {{ n.folio }}
+{% endif %}{% endautoescape %}

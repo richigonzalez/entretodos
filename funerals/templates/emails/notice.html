@@ -1,0 +1,182 @@
+{% load entretodos %}<!DOCTYPE html>
+<html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ n.subject }}</title>
+<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
+<style>
+@font-face { font-family: 'Funnel Display'; font-style: normal; font-weight: 300 800; font-display: swap; src: url('{{ fonts.display }}') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; font-style: normal; font-weight: 400; font-display: swap; src: url('{{ fonts.regular }}') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; font-style: normal; font-weight: 700; font-display: swap; src: url('{{ fonts.bold }}') format('woff2'); }
+:root { color-scheme: light; supported-color-schemes: light; }
+body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+@media (max-width: 620px) {
+  .et-container { width: 100% !important; }
+  .et-px { padding-left: 22px !important; padding-right: 22px !important; }
+  .et-altar { padding: 28px 12px 22px !important; }
+  .et-candle { padding: 0 3px 8px !important; }
+  .et-h1 { font-size: 25px !important; line-height: 31px !important; }
+  .et-big { font-size: 34px !important; line-height: 38px !important; }
+  .et-fact { display: block !important; width: 100% !important; padding: 16px 0 0 !important; }
+  .et-btn, .et-btn a { display: block !important; text-align: center !important; }
+}
+</style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F6F5F8;">
+<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #F6F5F8; opacity: 0;">{{ n.preheader }}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F5F8" style="background-color: #F6F5F8;">
+<tr>
+<td align="center" style="padding: 28px 12px 40px;">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" class="et-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 600px;">
+
+  <tr>
+    <td class="et-px" style="padding: 0 6px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td valign="middle" style="width: 28px;"><img src="{{ mark }}" width="28" height="28" alt="" style="display: block; width: 28px; height: 28px; border-radius: 7px;"></td>
+          <td valign="middle" style="padding-left: 10px; font-family: {{ display }}; font-size: 18px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; color: #241929;">EntreTodos</td>
+          {% if n.home %}<td valign="middle" align="right" style="font-family: {{ text }}; font-size: 13px; line-height: 18px; color: #675D70;">{{ n.home.name }}</td>{% endif %}
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background-color: #FFFFFF; border: 1px solid #E2DCE8; border-radius: 18px; border-collapse: separate; overflow: hidden;">
+    <tr>
+    <td style="padding: 0;">
+
+      {% if candle_rows %}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#241929" style="background-color: #241929; border-radius: 17px 17px 0 0; border-collapse: separate;">
+        <tr>
+          <td class="et-altar" align="center" style="padding: 36px 24px 26px;">
+            {% for row in candle_rows %}
+            <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                {% for c in row %}<td class="et-candle" valign="bottom" style="padding: 0 5px 10px;"><img src="{{ c.src }}" width="34" height="71" alt="{{ c.alt }}" style="display: block; width: 34px; height: 71px;"></td>{% endfor %}
+              </tr>
+            </table>
+            {% endfor %}
+            {% if candle_overflow %}<p style="margin: 0 0 6px; font-family: {{ text }}; font-size: 13px; line-height: 18px; color: #C9BACF;">y {{ candle_overflow }} más</p>{% endif %}
+            {% if n.candles_label %}<p style="margin: 6px 0 0; font-family: {{ text }}; font-size: 14px; line-height: 20px; color: #C9BACF;">{{ n.candles_label }}</p>{% endif %}
+          </td>
+        </tr>
+      </table>
+      {% endif %}
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td class="et-px" style="padding: 32px 40px 0;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="background-color: {{ chip.bg }}; border-radius: 999px; padding: 5px 12px; font-family: {{ text }}; font-size: 13px; line-height: 16px; font-weight: 700; color: {{ chip.fg }};">{{ chip.text }}</td></tr>
+            </table>
+            <h1 class="et-h1" style="margin: 16px 0 10px; font-family: {{ display }}; font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.02em; color: #1F1724;">{{ n.headline }}</h1>
+            <p style="margin: 0; font-family: {{ text }}; font-size: 16px; line-height: 25px; color: #675D70;">{{ n.lede }}</p>
+          </td>
+        </tr>
+
+        {% if n.money %}
+        <tr>
+          <td class="et-px" style="padding: 28px 40px 0;">
+            <p style="margin: 0;"><span class="et-big" style="font-family: {{ display }}; font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.02em; color: #1F1724; white-space: nowrap;">{{ n.money.amount }}</span>&nbsp; <span style="font-family: {{ text }}; font-size: 16px; line-height: 22px; color: #675D70; white-space: nowrap;">{{ n.money.of }}</span></p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 14px;">
+              <tr>
+                <td bgcolor="#EEE7F5" style="background-color: #EEE7F5; border-radius: 999px; font-size: 0; line-height: 0;">
+                  <table role="presentation" width="{{ n.money.bar_pct }}%" cellpadding="0" cellspacing="0" border="0">
+                    <tr><td height="10" bgcolor="{{ n.money.bar_color }}" style="height: 10px; background-color: {{ n.money.bar_color }}; border-radius: 999px; font-size: 0; line-height: 0;">&nbsp;</td></tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+            {% if n.money.deposit_pct %}
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td width="{{ n.money.deposit_pct }}%" style="font-size: 0; line-height: 0;">&nbsp;</td>
+                <td style="border-left: 2px solid #241929; padding: 6px 0 0 6px; font-family: {{ text }}; font-size: 12px; line-height: 16px; color: #675D70; white-space: nowrap;">Anticipo {{ n.money.deposit }}</td>
+              </tr>
+            </table>
+            {% endif %}
+          </td>
+        </tr>
+        {% endif %}
+
+        {% if n.facts %}
+        <tr>
+          <td class="et-px" style="padding: 26px 40px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #E2DCE8;">
+              <tr>
+                {% for f in n.facts %}
+                <td class="et-fact" valign="top" style="padding: 18px 12px 0 0; width: {% widthratio 1 n.facts|length 100 %}%;">
+                  <p style="margin: 0; font-family: {{ text }}; font-size: 13px; line-height: 18px; color: #675D70;">{{ f.label }}</p>
+                  <p style="margin: 4px 0 0; font-family: {{ display }}; font-size: 19px; line-height: 24px; font-weight: 600; color: #1F1724;">{{ f.value }}{% if f.note %} <span style="font-family: {{ text }}; font-size: 14px; font-weight: 400; color: #675D70;">{{ f.note }}</span>{% endif %}</p>
+                </td>
+                {% endfor %}
+              </tr>
+            </table>
+          </td>
+        </tr>
+        {% endif %}
+
+        {% if list_rows %}
+        <tr>
+          <td class="et-px" style="padding: 30px 40px 0;">
+            <h2 style="margin: 0 0 6px; font-family: {{ display }}; font-size: 17px; line-height: 22px; font-weight: 600; color: #1F1724;">{{ n.list_title }}</h2>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              {% for name, cents in list_rows %}
+              <tr>
+                <td style="padding: 10px 12px 10px 0; border-bottom: 1px solid #EFEAF3; font-family: {{ text }}; font-size: 15px; line-height: 21px; color: #1F1724;">{{ name }}</td>
+                <td align="right" style="padding: 10px 0; border-bottom: 1px solid #EFEAF3; font-family: {{ display }}; font-size: 15px; line-height: 21px; font-weight: 600; color: #1F1724; white-space: nowrap;">{{ cents|mxn_short }}</td>
+              </tr>
+              {% endfor %}
+              {% if list_hidden %}
+              <tr><td colspan="2" style="padding: 10px 0 0; font-family: {{ text }}; font-size: 14px; line-height: 20px; color: #675D70;">y {{ list_hidden }} más en el panel</td></tr>
+              {% endif %}
+            </table>
+          </td>
+        </tr>
+        {% endif %}
+
+        <tr>
+          <td class="et-px" style="padding: 30px 40px 36px;">
+            <table role="presentation" class="et-btn" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td bgcolor="#5B3F7A" style="background-color: #5B3F7A; border-radius: 12px;">
+                  <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ n.cta_url }}" style="height:50px;v-text-anchor:middle;width:240px;" arcsize="24%" stroke="f" fillcolor="#5B3F7A"><w:anchorlock/><center style="color:#FFFFFF;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">{{ n.cta_label }}</center></v:roundrect><![endif]-->
+                  <!--[if !mso]><!--><a href="{{ n.cta_url }}" style="display: inline-block; padding: 15px 28px; font-family: {{ text }}; font-size: 16px; line-height: 20px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 12px;">{{ n.cta_label }}</a><!--<![endif]-->
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+
+    </td>
+    </tr>
+    </table>
+    </td>
+  </tr>
+
+  <tr>
+    <td class="et-px" style="padding: 22px 6px 0; font-family: {{ text }}; font-size: 13px; line-height: 20px; color: #675D70;">
+      <p style="margin: 0;">{% if n.home %}Recibes este aviso porque eres parte del equipo de {{ n.home.name }} en EntreTodos.{% else %}Recibes este aviso porque eres parte de un equipo en EntreTodos.{% endif %} Los pagos llegan directo a la cuenta de la funeraria por CoDi; EntreTodos no toca el dinero.</p>
+      <p style="margin: 10px 0 0;">{% if n.folio %}Folio {{ n.folio }}. {% endif %}<a href="{{ settings_url }}" style="color: #5B3F7A; text-decoration: underline;">Ajustes de avisos</a></p>
+    </td>
+  </tr>
+
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
+</body>
+</html>

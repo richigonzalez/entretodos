@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -20,7 +19,7 @@ from django.utils import timezone
 from pey.client import PeyClient, PeyError, PeyUnavailable
 from pey.webhooks import PaymentEvent, from_transaction
 
-from . import domain
+from . import domain, emails
 from .models import Activity, Contributor, FuneralHome, FuneralService, LineItem, Payment, PaymentRequest
 
 log = logging.getLogger(__name__)
@@ -194,7 +193,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))
     if new in (FuneralService.CONFIRMED, FuneralService.SETTLED):
-        notify_staff(service, messages[new])
+        notify_staff(service, new)
     return new
 
 
@@ -210,16 +209,15 @@ def staff_recipients(home: FuneralHome) -> list[str]:
     return recipients
 
 
-def notify_staff(service: FuneralService, message: str) -> None:
+def notify_staff(service: FuneralService, status: str) -> None:
     """Email the home's staff once the current transaction commits. Never raises."""
     if service.is_test:
         return
     recipients = staff_recipients(service.home)
     if not recipients:
         return
-    subject = f"{service.folio}: {message}"
-    body = f"{message}\n\nServicio de {service.deceased_name}.\n{settings.SITE_URL}{service.get_absolute_url()}"
-    transaction.on_commit(lambda: _send_staff_email(subject, body, recipients))
+    email = emails.service_notice(service, status)
+    transaction.on_commit(lambda: _send_staff_email(email, recipients))
 
 
 def send_test_email(home: FuneralHome) -> list[str]:
@@ -230,23 +228,18 @@ def send_test_email(home: FuneralHome) -> list[str]:
     if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
         raise NotAllowed("El envío de correos no está configurado; los avisos solo quedan en el registro del servidor.")
     try:
-        send_mail(
-            f"Correo de prueba de {home.name}",
-            "Así te van a llegar los avisos de EntreTodos: cuando un servicio quede confirmado y cuando quede liquidado.",
-            settings.DEFAULT_FROM_EMAIL,
-            recipients,
-        )
+        emails.test_notice(home).message(recipients).send()
     except (smtplib.SMTPException, OSError) as exc:
         log.exception("Test email failed for home %s", home.pk)
         raise NotAllowed("El servidor de correo rechazó el envío. Revisa que el dominio esté verificado.") from exc
     return recipients
 
 
-def _send_staff_email(subject: str, body: str, recipients: list[str]) -> None:
+def _send_staff_email(email: emails.Email, recipients: list[str]) -> None:
     try:
-        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+        email.message(recipients).send()
     except (smtplib.SMTPException, OSError):
-        log.exception("Could not email staff: %s", subject)
+        log.exception("Could not email staff: %s", email.subject)
 
 
 def cancel_service(service: FuneralService, actor: str) -> None:
