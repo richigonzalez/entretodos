@@ -27,7 +27,7 @@ def test_contributor_rows_states(service, pey, staff_user):
     services.set_excused(service.contributors.get(name="Jorge Treviño"), True, "Andrea")
     rows = {row.contributor.name: row for row in presenters.contributor_rows(service)}
     assert rows["Jorge Treviño"].state == "excused"
-    assert rows["Jorge Treviño"].state_label == "No coopera"
+    assert rows["Jorge Treviño"].state_label == "Sin parte asignada"
 
 
 def test_share_message_and_whatsapp_url(service):

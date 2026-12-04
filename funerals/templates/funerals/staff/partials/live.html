@@ -1,5 +1,5 @@
 {% load entretodos %}
-<div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}5s{% else %}20s{% endif %}" hx-swap="outerHTML">
+<div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}4s{% else %}10s{% endif %}" hx-swap="outerHTML">
   <div class="live__altar">
     {% include "funerals/partials/veladoras.html" %}
     {% include "funerals/partials/progress.html" %}
@@ -27,7 +27,7 @@
         <td><span class="chip chip--{{ row.state }}">{{ row.state_label }}</span></td>
         <td class="actions"><div class="actions__inner">
           {% if service.is_open and row.state != "paid" and row.state != "excused" %}
-            {% if c.phone_last4 %}
+            {% if c.phone_last4 and not service.payments_only %}
             <form method="post" action="{% url 'staff_push' service.pk c.pk %}">{% csrf_token %}<button class="btn btn--small{% if row.state != 'waiting' %} btn--primary{% endif %}" type="submit">{% if row.state == "waiting" %}Reenviar cobro{% else %}Cobrar con CoDi{% endif %}</button></form>
             {% endif %}
             <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>

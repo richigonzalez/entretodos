@@ -1,0 +1,24 @@
+{% load entretodos %}
+<section id="payments" class="block" aria-labelledby="payments-title"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="payments-title">Pagos recibidos</h2>
+  {% if payments %}
+  <div class="table-scroll">
+  <table class="ledger">
+    <thead><tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Forma</th><th scope="col" class="num">Monto</th><th scope="col">Rastreo</th></tr></thead>
+    <tbody>
+    {% for pay in payments %}
+      <tr>
+        <td>{{ pay.paid_at|date:"j M H:i"|lower }}</td>
+        <td>{{ pay.contributor.name|default:"Sin asignar" }}{% if pay.excess_cents %} <span class="muted">({{ pay.excess_cents|mxn }} de más)</span>{% endif %}</td>
+        <td>{{ pay.get_method_display }}{% if pay.source == "manual" %} <span class="muted">a mano</span>{% endif %}</td>
+        <td class="num">{{ pay.amount_cents|mxn }}</td>
+        <td class="muted">{{ pay.tracking_key|default:pay.reference }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Aún no hay pagos. En cuanto alguien pague con CoDi aparece aquí, sin recargar la página.</p>
+  {% endif %}
+</section>

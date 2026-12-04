@@ -150,3 +150,223 @@ def test_migration_flags_the_jury_service_seeded_before_the_locks(db):
     assert not FuneralService.objects.exclude(pk=jury.pk).filter(payments_only=True).exists()
     other.refresh_from_db()
     assert not other.connection_locked
+
+
+# ---------------------------------------------------------------- the demo stays usable over the judging days
+
+
+def _seeded_days_ago(days: float):
+    """Seeds the demo and pretends that happened `days` ago, as in production."""
+    call_command("seed_demo")
+    home = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN).home
+    assert home.demo_clock_at is not None
+    FuneralHome.objects.filter(pk=home.pk).update(demo_clock_at=home.demo_clock_at - timedelta(days=days))
+    home.refresh_from_db()
+    return home
+
+
+def test_demo_clock_moves_fictional_dates_and_leaves_real_payments_alone(db, staff_user):
+    from funerals.models import Activity, Payment, PaymentRequest
+
+    home = _seeded_days_ago(3)
+    main = FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    real = services.record_manual_payment(jury, None, 100, "cash", "", staff_user)  # stands in for a judge's peso
+    before = {
+        "created": main.created_at,
+        "wake": main.wake_starts_at,
+        "paid": Payment.objects.filter(service=main).order_by("pk").first().paid_at,
+        "expires": PaymentRequest.objects.filter(service=main, status="pending").first().expires_at,
+        "activity": Activity.objects.filter(service=main).order_by("pk").first().created_at,
+        "jury_wake": jury.wake_starts_at,
+        "jury_created": jury.created_at,
+    }
+
+    moved = services.advance_demo_clock(home)
+    assert moved is not None and abs(moved - timedelta(days=3)) < timedelta(minutes=1)
+
+    main.refresh_from_db()
+    jury.refresh_from_db()
+    real.refresh_from_db()
+    assert main.created_at - before["created"] == moved
+    assert main.wake_starts_at - before["wake"] == moved
+    assert Payment.objects.filter(service=main).order_by("pk").first().paid_at - before["paid"] == moved
+    assert PaymentRequest.objects.filter(service=main, status="pending").first().expires_at - before["expires"] == moved
+    assert Activity.objects.filter(service=main).order_by("pk").first().created_at - before["activity"] == moved
+    assert jury.wake_starts_at - before["jury_wake"] == moved
+    assert jury.created_at == before["jury_created"]
+    assert real.paid_at > timezone.now() - timedelta(minutes=1)  # real money keeps its real time
+
+    assert services.advance_demo_clock(home) is None  # nothing left to move
+
+
+def test_demo_clock_never_touches_a_real_funeral_home(service):
+    home = service.home
+    assert home.demo_clock_at is None
+    created = service.created_at
+    assert services.advance_demo_clock(home) is None
+    service.refresh_from_db()
+    assert service.created_at == created
+
+
+def test_demo_pages_show_upcoming_wakes_days_after_seeding(db, client):
+    _seeded_days_ago(8)
+    main = FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)
+    written = main.wake_starts_at - timedelta(days=8)  # the wake as it was written eight days ago
+    FuneralService.objects.filter(pk=main.pk).update(wake_starts_at=written)
+    assert written < timezone.now()
+
+    client.get(f"/a/{seed_demo.DEMO_CONTRIBUTOR_TOKEN}/")
+
+    main.refresh_from_db()
+    assert main.wake_starts_at > timezone.now()
+
+
+def test_migration_starts_the_clock_from_the_jury_service(db):
+    import importlib
+
+    from django.apps import apps
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    home = jury.home
+    FuneralHome.objects.filter(pk=home.pk).update(demo_clock_at=None)
+    other = FuneralHome.objects.create(name="Otra funeraria", email=seed_demo.DEMO_EMAIL)  # same address, no demo user
+
+    importlib.import_module("funerals.migrations.0006_demo_clock").start_clock(apps, None)
+
+    home.refresh_from_db()
+    other.refresh_from_db()
+    assert home.demo_clock_at == jury.created_at
+    assert other.demo_clock_at is None
+
+
+def _pay_every_share(service, staff_user):
+    from funerals.models import Payment
+
+    for person in service.contributors.all():
+        services.record_manual_payment(service, person, person.share_cents, "cash", "", staff_user)
+    service.refresh_from_db()
+    assert service.status == FuneralService.SETTLED
+    return Payment.objects.filter(service=service).count()
+
+
+def test_a_fully_paid_jury_service_opens_a_new_round_on_the_same_links(db, client, staff_user):
+    from funerals.models import Contributor
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    paid = _pay_every_share(jury, staff_user)
+
+    assert "Gracias" in client.get("/a/jurado-2/").content.decode()  # the last payer still sees their receipt
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
+
+    page = client.get("/f/jurado/").content.decode()
+    assert "reunidos de $12" in page
+    current = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    assert current.pk != jury.pk
+    assert current.payments_only and current.status == FuneralService.COLLECTING
+    assert current.home.connection_locked
+    assert current.deposit_required_cents == 360
+    assert [c.token for c in current.contributors.order_by("id")] == [f"jurado-{n}" for n in range(1, 13)]
+    assert {c.share_cents for c in current.contributors.all()} == {seed_demo.JURY_SHARE_CENTS}
+    assert not any(c.phone_last4 for c in current.contributors.all())
+
+    jury.refresh_from_db()
+    assert jury.status == FuneralService.SETTLED and jury.family_token == "jurado-r1"
+    assert jury.payments.count() == paid  # the paid round keeps its history
+    assert Contributor.objects.get(token="jurado-2-r1").service_id == jury.pk
+    assert "Tu celular" in client.get("/a/jurado-2/").content.decode()  # a fresh share to pay
+
+
+def test_jury_round_renews_once_even_when_two_visitors_arrive_together(db, staff_user):
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    _pay_every_share(jury, staff_user)
+    later = timezone.now() + timedelta(minutes=20)
+    stale_copy = FuneralService.objects.get(pk=jury.pk)
+    assert services.renew_jury_round(jury, now=later) is not None
+    assert services.renew_jury_round(stale_copy, now=later) is None
+    assert FuneralService.objects.filter(payments_only=True).count() == 2
+
+
+def test_regular_services_are_never_renewed(service, staff_user):
+    _pay_every_share(service, staff_user)
+    assert services.renew_jury_round(service, now=timezone.now() + timedelta(days=1)) is None
+
+
+def test_the_panel_opens_the_next_jury_round(db, client, staff_user):
+    from django.contrib.auth import get_user_model
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    _pay_every_share(jury, staff_user)
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
+    client.force_login(get_user_model().objects.get(username=seed_demo.DEMO_EMAIL))
+    page = client.get("/panel/").content.decode()
+    current = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    assert current.pk != jury.pk and current.status == FuneralService.COLLECTING
+    assert "Rosario Quintero Ávila" in page  # listed again under "En curso"
+    client.get("/panel/")
+    assert FuneralService.objects.filter(payments_only=True).count() == 2  # renewed once, old rounds left alone
+
+
+def test_a_paid_jury_page_keeps_checking_for_the_next_round(db, client, staff_user):
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    _pay_every_share(jury, staff_user)
+    assert "/f/jurado/estado/" in client.get("/f/jurado/").content.decode()
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
+    response = client.get("/f/jurado/estado/", {"v": "old"})
+    assert response.status_code == 200 and response["HX-Refresh"] == "true"
+
+
+def test_migration_forgets_phones_kept_on_jury_links(db):
+    import importlib
+
+    from django.apps import apps
+
+    from funerals.models import Contributor
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    judge = jury.contributors.get(token="jurado-3")
+    judge.phone = "5512345678"
+    judge.save()
+    regular = Contributor.objects.exclude(service__payments_only=True).exclude(phone_last4="").first()
+
+    importlib.import_module("funerals.migrations.0007_forget_jury_phones").forget(apps, None)
+
+    judge.refresh_from_db()
+    regular.refresh_from_db()
+    assert judge.phone_last4 == "" and judge.phone_enc == ""
+    assert regular.phone_last4  # other families keep theirs
+
+
+@pytest.mark.django_db
+def test_demo_mother_is_renamed_in_place_without_touching_real_services():
+    import importlib
+
+    from django.apps import apps
+
+    call_command("seed_demo")
+    demo = FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)
+    FuneralService.objects.filter(pk=demo.pk).update(deceased_name="Rosa María Treviño Garza")
+    real = FuneralService.objects.exclude(pk=demo.pk).first()
+    FuneralService.objects.filter(pk=real.pk).update(deceased_name="Rosa María Treviño Garza")
+
+    importlib.import_module("funerals.migrations.0008_rename_demo_mother").rename(apps, None)
+
+    demo.refresh_from_db()
+    real.refresh_from_db()
+    assert demo.deceased_name == "Rosa María Garza de Treviño"
+    assert real.deceased_name == "Rosa María Treviño Garza"
+
+
+def test_sheet_links_do_not_repaint_buttons():
+    """«Pagar mi parte» is a .btn--primary inside .sheet: a bare `.sheet a` colour made it luto on luto."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "static/funerals/css/app.css").read_text()
+    assert ".sheet a { color" not in css
+    assert ".sheet a:not(.btn) { color: var(--luto); }" in css

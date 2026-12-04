@@ -32,7 +32,7 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 4
+DEMO_VERSION = 5
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
@@ -256,7 +256,7 @@ class Command(BaseCommand):
 
         # 1. The main demo: a family halfway through, every payment channel represented.
         main = seed.service(
-            "Rosa María Treviño Garza",
+            "Rosa María Garza de Treviño",
             "cremacion",
             [("Velación y cremación", price["Velación y cremación"]), ("Arreglo floral de cempasúchil", 350_000)],
             Person("Laura Treviño", "hija", "5500000001"),
@@ -384,7 +384,8 @@ class Command(BaseCommand):
         FuneralService.objects.filter(pk=jury.pk).update(
             family_token=JURY_FAMILY_TOKEN, payments_only=True, status=FuneralService.COLLECTING
         )
-        FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True)
+        # Fixed pey connection, and fictional dates that keep moving with the calendar (see advance_demo_clock).
+        FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True, demo_clock_at=now)
         for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
             Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
 

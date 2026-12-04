@@ -10,6 +10,7 @@ urlpatterns = [
     path("salir/", auth_views.LogoutView.as_view(), name="logout"),
     # Family and contributors (token links)
     path("f/<str:token>/", public.family_page, name="family_page"),
+    path("f/<str:token>/estado/", public.family_status, name="family_status"),
     path("a/<str:token>/", public.contributor_page, name="contributor_page"),
     path("a/<str:token>/estado/", public.contributor_status, name="contributor_status"),
     path("a/<str:token>/celular/", public.contributor_push, name="contributor_push"),

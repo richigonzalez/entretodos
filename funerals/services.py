@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from pey.client import PeyClient, PeyError, PeyUnavailable
@@ -30,7 +30,10 @@ PUSH_COOLDOWN = timedelta(minutes=10)
 PUSH_DAILY_LIMIT = 3
 EXPIRY_GRACE = timedelta(seconds=60)
 RESYNC_AFTER = timedelta(seconds=30)
+LINK_RESYNC_WINDOW = timedelta(hours=24)
 DEMO_REF_PREFIX = "demo-"
+DEMO_CLOCK_STEP = timedelta(minutes=10)
+JURY_ROUND_GRACE = timedelta(minutes=15)
 TEST_CHARGE_CENTS = 1
 
 
@@ -187,7 +190,7 @@ def set_excused(contributor: Contributor, excused: bool, actor: str) -> None:
     contributor.excused = excused
     contributor.save(update_fields=["excused"])
     recompute_shares(contributor.service)
-    message = f"{contributor.name} ya no coopera en este servicio." if excused else f"{contributor.name} vuelve a cooperar."
+    message = f"{contributor.name} queda sin parte asignada." if excused else f"{contributor.name} vuelve a tener parte asignada."
     log_activity(contributor.service, actor, "excused", message)
 
 
@@ -209,7 +212,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
     service.save(update_fields=fields)
     messages = {
         FuneralService.COLLECTING: "El servicio está en cobro.",
-        FuneralService.CONFIRMED: f"Anticipo cubierto: el servicio quedó confirmado ({domain.format_mxn(paid)}).",
+        FuneralService.CONFIRMED: f"Se cubrió el anticipo y el servicio quedó confirmado ({domain.format_mxn(paid)}).",
         FuneralService.SETTLED: "El servicio quedó liquidado.",
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))
@@ -221,7 +224,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
 def staff_recipients(home: FuneralHome) -> list[str]:
     demo_suffix = f"@{settings.DEMO_EMAIL_DOMAIN}"
     recipients: list[str] = []
-    for membership in home.memberships.select_related("user"):
+    for membership in home.memberships.select_related("user").order_by("id"):  # stable: owner first
         email = membership.user.email.strip()
         if email.lower().endswith(demo_suffix):
             email = settings.DEMO_INBOX
@@ -324,13 +327,20 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     """Sends a CoDi request to the contributor's banking app (rate limited to avoid unsolicited charges)."""
     service = contributor.service
     _refuse_demo(service, "push")
+    # The jury's links are shared by every judge: a number is used once and never kept,
+    # so nobody can send a real charge to the phone the previous judge typed.
+    shared = service.payments_only
+    normalized = ""
     if phone:
-        normalized = domain.normalize_phone(phone)
+        normalized = domain.normalize_phone(phone) or ""
         if not normalized:
             raise NotAllowed("Escribe un celular de 10 dígitos.")
-        contributor.phone = normalized
-        contributor.save(update_fields=["phone_enc", "phone_last4"])
-    target = contributor.phone
+        if not shared:
+            contributor.phone = normalized
+            contributor.save(update_fields=["phone_enc", "phone_last4"])
+    elif shared:
+        raise NotAllowed("Escribe tu celular de 10 dígitos.")
+    target = normalized if shared else contributor.phone
     if not target:
         raise NotAllowed("Esta persona no tiene celular registrado.")
     amount = amount_cents if amount_cents is not None else _pending_for(contributor)
@@ -342,7 +352,8 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
         status=PaymentRequest.FAILED
     )
     if recent.count() >= PUSH_DAILY_LIMIT:
-        raise NotAllowed("Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que pague con QR o tarjeta.")
+        other_way = "con el código QR" if shared else "con QR o tarjeta"
+        raise NotAllowed(f"Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que pague {other_way}.")
     last = recent.first()
     if last and last.created_at > now - PUSH_COOLDOWN and last.is_live:
         minutes = int((last.created_at + PUSH_COOLDOWN - now).total_seconds() // 60) + 1
@@ -407,6 +418,9 @@ def request_link(contributor: Contributor, actor: str, success_url: str, back_ur
     _refuse_demo(service, "link")
     if not service.home.allow_card:
         raise NotAllowed("La funeraria no acepta pagos con tarjeta.")
+    if service.payments_only:
+        # A $1.00 card charge is below what card processors accept; the jury tests CoDi.
+        raise NotAllowed("El servicio del jurado solo acepta pagos con CoDi.")
     amount = _pending_for(contributor)
     if amount <= 0:
         raise NotAllowed("Esta persona ya cubrió su parte.")
@@ -588,7 +602,9 @@ def refresh_service(service: FuneralService) -> None:
     for req in pending:
         stale = req.last_synced_at is None or req.last_synced_at < now - RESYNC_AFTER
         expired = req.expires_at is not None and req.expires_at + EXPIRY_GRACE < now
-        if stale and settings.PEY_LIVE and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK):
+        # Payment links never expire: only look them up while the payer is likely still at checkout.
+        recent_link = req.channel == PaymentRequest.LINK and req.created_at > now - LINK_RESYNC_WINDOW
+        if stale and settings.PEY_LIVE and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK or recent_link):
             try:
                 sync_request(req)
             except (PeyError, PeyUnavailable, NotAllowed) as exc:
@@ -691,3 +707,95 @@ def start_connection_test(home: FuneralHome) -> PaymentRequest:
     req.expires_at = timezone.now() + timedelta(minutes=10)
     req.save(update_fields=["pey_qr_id", "qr_string", "expires_at"])
     return req
+
+
+# ---------------------------------------------------------------- keeping the demo usable
+
+
+def advance_demo_clock(home: FuneralHome, now: datetime | None = None) -> timedelta | None:
+    """Moves every date of the fictional demo forward by the time since it was last moved.
+
+    The demo is seeded once, but the jury opens it days later: without this, wakes would read
+    as past and the service "just opened" as a week old. Real payments are never touched; the
+    jury's service only has its wake moved, so it always reads as upcoming.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        locked = FuneralHome.objects.select_for_update().get(pk=home.pk)
+        if locked.demo_clock_at is None or now - locked.demo_clock_at < DEMO_CLOCK_STEP:
+            return None
+        delta = now - locked.demo_clock_at
+
+        def later(*fields: str) -> dict:
+            return {field: F(field) + delta for field in fields}  # NULL stays NULL
+
+        demo = FuneralService.objects.filter(home=locked, is_demo=True)
+        demo.update(**later("created_at", "wake_starts_at", "payment_deadline_at", "confirmed_at", "settled_at"))
+        Contributor.objects.filter(service__in=demo).update(**later("created_at"))
+        PaymentRequest.objects.filter(service__in=demo).update(**later("created_at", "expires_at", "last_synced_at"))
+        Payment.objects.filter(service__in=demo).update(**later("paid_at", "created_at"))
+        Activity.objects.filter(service__in=demo).update(**later("created_at"))
+        FuneralService.objects.filter(home=locked, payments_only=True).update(**later("wake_starts_at"))
+        locked.demo_clock_at = now
+        locked.save(update_fields=["demo_clock_at"])
+    return delta
+
+
+def renew_jury_round(service: FuneralService, now: datetime | None = None) -> FuneralService | None:
+    """Once the jury's service is fully paid, opens an identical one on the same links.
+
+    The paid round keeps its payments and history under renamed links. Whoever paid last had
+    JURY_ROUND_GRACE to see their receipt before the links move to the new round.
+    """
+    now = now or timezone.now()
+    if not service.payments_only or service.status != FuneralService.SETTLED:
+        return None
+    if service.settled_at is None or service.settled_at > now - JURY_ROUND_GRACE:
+        return None
+    with transaction.atomic():
+        old = FuneralService.objects.select_for_update().get(pk=service.pk)
+        if old.family_token != service.family_token:
+            return None  # another request already renewed it
+        round_number = FuneralService.objects.filter(home=old.home, payments_only=True).count()
+        suffix = f"-r{round_number}"
+        people = list(old.contributors.order_by("id"))
+        tokens = [person.token for person in people]
+        family_token = old.family_token
+        old.family_token = f"{family_token}{suffix}"
+        old.save(update_fields=["family_token"])
+        for person in people:
+            person.token = f"{person.token}{suffix}"
+            person.save(update_fields=["token"])
+
+        coordinator = next((p for p in people if p.role == Contributor.COORDINATOR), people[0])
+        lines = [(item.description, item.amount_cents) for item in old.line_items.all()]
+        deposit_pct = round(old.deposit_required_cents * 100 / old.total_cents) if old.total_cents else 30
+        new = FuneralService.objects.create(
+            home=old.home,
+            folio=next_folio(old.home),
+            advisor=old.advisor,
+            deceased_name=old.deceased_name,
+            service_type=old.service_type,
+            wake_location=old.wake_location,
+            wake_starts_at=old.wake_starts_at,
+            notes_for_family=old.notes_for_family,
+            total_cents=old.total_cents,
+            deposit_required_cents=domain.deposit_from_pct(old.total_cents, deposit_pct),
+            family_token=family_token,
+            payments_only=True,
+            status=FuneralService.COLLECTING,
+        )
+        LineItem.objects.bulk_create([LineItem(service=new, description=d, amount_cents=a) for d, a in lines])
+        for person, token in zip(people, tokens, strict=True):
+            Contributor.objects.create(
+                service=new,
+                name=person.name,
+                relationship=person.relationship,
+                role=Contributor.COORDINATOR if person is coordinator else Contributor.CONTRIBUTOR,
+                token=token,
+            )
+        recompute_shares(new)
+        log_activity(
+            new, "EntreTodos", "created", f"Nueva ronda de prueba por {domain.format_mxn(new.total_cents)}: la anterior quedó liquidada."
+        )
+    return new

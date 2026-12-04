@@ -45,14 +45,14 @@
       <div class="waiting" role="status">
         {% include "funerals/partials/veladora.html" with state="waiting" size="small" %}
         <div>
-          <p><strong>Abre la app de tu banco.</strong> Te enviamos una solicitud de cobro CoDi al celular {{ contributor.phone_masked }}. Autorízala y tu veladora se encenderá aquí.</p>
+          <p><strong>Abre la app de tu banco.</strong> Te enviamos una solicitud de cobro CoDi {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y tu veladora se encenderá aquí.</p>
           <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
         </div>
       </div>
     {% else %}
       <form class="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
         {% csrf_token %}
-        {% if contributor.phone_last4 %}
+        {% if contributor.phone_last4 and not service.payments_only %}
           <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
           <p class="hint">Llegará al celular {{ contributor.phone_masked }}. <button type="button" class="linklike" data-reveal="phone-change" aria-expanded="false" aria-controls="phone-change">Usar otro número</button></p>
           <div id="phone-change" class="field" hidden>
@@ -80,13 +80,13 @@
 
     <div class="pay-alt">
       <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
-      {% if home.allow_card %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
+      {% if home.allow_card and not service.payments_only %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
     </div>
     <div id="qr-slot" class="qr-slot" aria-live="polite"></div>
   {% endif %}
 </section>
 
-{% if state == "open" or state == "waiting" or card_return %}
+{% if state == "open" or state == "waiting" or card_return or state == "closed" and service.payments_only %}
 <div hidden hx-get="{% url 'contributor_status' contributor.token %}?v={{ version }}" hx-trigger="every {% if state == 'waiting' %}4s{% else %}8s{% endif %}" hx-swap="none"></div>
 {% endif %}
 {% endblock %}

@@ -18,8 +18,9 @@ from pey.client import PeyClient, PeyError, PeyUnavailable
 
 from .. import domain, presenters, services
 from ..forms import ConnectionForm, ContributorForm, HomeSettingsForm, ManualPaymentForm, PackageForm, ServiceForm
+from ..management.commands.seed_demo import JURY_FAMILY_TOKEN
 from ..models import Contributor, FuneralService, Package, Payment, PaymentRequest
-from .common import is_htmx, maybe_refresh, staff_required
+from .common import current_jury_service, is_htmx, keep_demo_current, maybe_refresh, push_budget_spent, staff_required
 
 STATUS_FILTERS = {
     "activos": [FuneralService.DRAFT, FuneralService.COLLECTING, FuneralService.CONFIRMED],
@@ -50,8 +51,12 @@ def _contributor(service: FuneralService, pk: int) -> Contributor:
 @require_GET
 def dashboard(request: HttpRequest) -> HttpResponse:
     home = request.home
+    keep_demo_current(home)
     current = request.GET.get("estado", "activos")
     base = FuneralService.objects.filter(home=home, is_test=False)
+    jury = base.filter(family_token=JURY_FAMILY_TOKEN).first()  # only the live round: paid ones keep "-rN" links
+    if jury is not None:
+        current_jury_service(jury)
     # Subquery, not a join: summing payments next to Count(contributors) would multiply rows.
     paid = Payment.objects.filter(service=OuterRef("pk")).values("service").annotate(t=Sum("amount_cents")).values("t")
     services_qs = (
@@ -139,6 +144,8 @@ def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
         "family_url": family_url,
         "family_whatsapp": presenters.whatsapp_url(family_text, coordinator.phone if coordinator else ""),
         "has_pending": any(r.state == "waiting" for r in rows),
+        "payments": service.payments.select_related("contributor").all()[:50],
+        "activities": service.activities.all()[:25],
     }
 
 
@@ -151,9 +158,7 @@ def service_detail(request: HttpRequest, pk: int) -> HttpResponse:
     context.update(
         add_form=ContributorForm(),
         payment_form=ManualPaymentForm(service=service),
-        activities=service.activities.all()[:25],
         line_items=service.line_items.all(),
-        payments=service.payments.select_related("contributor").all()[:50],
         simulated_requests=[]
         if settings.PEY_LIVE
         else [r for r in service.requests.filter(status=PaymentRequest.PENDING).select_related("contributor") if r.is_live],
@@ -166,13 +171,15 @@ def service_detail(request: HttpRequest, pk: int) -> HttpResponse:
 def service_live(request: HttpRequest, pk: int) -> HttpResponse:
     service = _service(request, pk)
     maybe_refresh(service)
-    return render(request, "funerals/staff/partials/live.html", _detail_context(request, service))
+    # One poll refreshes the people table plus, out of band, the status, payments and activity.
+    return render(request, "funerals/staff/partials/live_update.html", _detail_context(request, service))
 
 
 def _back(service: FuneralService) -> HttpResponse:
     return redirect(reverse("service_detail", args=[service.pk]))
 
 
+DEMO_SETTINGS_MESSAGE = "La cuenta de demostración es compartida con el jurado: sus ajustes no se pueden cambiar."
 PAYMENTS_ONLY_MESSAGE = "Este servicio es para el jurado: se puede cobrar y pagar, pero no editar."
 
 
@@ -207,6 +214,9 @@ def contributor_push(request: HttpRequest, pk: int, contributor_id: int) -> Http
     service = _service(request, pk)
     contributor = _contributor(service, contributor_id)
     try:
+        if request.home.connection_locked and push_budget_spent(request):
+            # The demo account is shared: cap how many phones one connection can ping from it.
+            raise services.NotAllowed("Se enviaron muchas solicitudes desde esta conexión. Inténtalo en una hora.")
         services.request_push(contributor, request.actor)
         messages.success(request, f"Solicitud enviada a la app bancaria de {contributor.name}.")
     except services.DemoService as exc:
@@ -320,6 +330,9 @@ def service_sync(request: HttpRequest, pk: int) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 def settings_page(request: HttpRequest) -> HttpResponse:
     home = request.home
+    if request.method == "POST" and home.connection_locked:
+        messages.info(request, DEMO_SETTINGS_MESSAGE)
+        return redirect("settings")
     form = HomeSettingsForm(request.POST if request.POST.get("section") == "home" else None, instance=home)
     package_form = PackageForm(request.POST if request.POST.get("section") == "package" else None)
     if request.method == "POST":
@@ -339,7 +352,9 @@ def settings_page(request: HttpRequest) -> HttpResponse:
             "form": form,
             "package_form": package_form,
             "packages": home.packages.order_by("-active", "price_cents"),
-            "team_emails": [m.user.email for m in home.memberships.select_related("user") if m.user.email],
+            # Never show the shared demo account where its mail really goes.
+            "team_emails": [] if home.connection_locked else services.staff_recipients(home),
+            "locked": home.connection_locked,
         },
     )
 
@@ -347,6 +362,9 @@ def settings_page(request: HttpRequest) -> HttpResponse:
 @staff_required
 @require_POST
 def test_email(request: HttpRequest) -> HttpResponse:
+    if request.home.connection_locked:
+        messages.info(request, DEMO_SETTINGS_MESSAGE)
+        return redirect("settings")
     try:
         sent_to = services.send_test_email(request.home)
     except services.NotAllowed as exc:
@@ -360,6 +378,9 @@ def test_email(request: HttpRequest) -> HttpResponse:
 @require_POST
 def package_toggle(request: HttpRequest, package_id: int) -> HttpResponse:
     package = get_object_or_404(Package, pk=package_id, home=request.home)
+    if request.home.connection_locked:
+        messages.info(request, DEMO_SETTINGS_MESSAGE)
+        return redirect("settings")
     package.active = not package.active
     package.save(update_fields=["active"])
     return redirect("settings")

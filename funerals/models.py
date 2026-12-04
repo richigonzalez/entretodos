@@ -31,6 +31,8 @@ class FuneralHome(models.Model):
     coordinator_can_edit = models.BooleanField("el coordinador puede agregar familiares", default=True)
     # The shared demo account: nobody can replace its pey key, so the jury's real charges keep working.
     connection_locked = models.BooleanField("conexión fija (cuenta de demostración)", default=False)
+    # When the demo's fictional data was last brought up to date; null for every real funeral home.
+    demo_clock_at = models.DateTimeField(null=True, blank=True)
     pey_api_key_enc = models.TextField(blank=True, default="")
     pey_webhook_secret_enc = models.TextField(blank=True, default="")
     webhook_token = models.CharField(max_length=64, unique=True, default=new_token)

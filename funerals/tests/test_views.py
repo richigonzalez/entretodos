@@ -306,7 +306,7 @@ def test_reconcile_from_panel(staff_client, home, pey):
 
 def test_contributor_page_shows_esquela_and_amount(client, service):
     body = client.get(contributor(service).get_absolute_url()).content.decode()
-    assert "Rosa María Treviño Garza" in body
+    assert "Rosa María Garza de Treviño" in body
     assert "Jorge, tu parte es" in body
     assert "$10,000<" in body  # whole pesos without ".00"
     assert "••••••0002" in body
@@ -523,8 +523,11 @@ def test_jury_service_takes_payments_but_no_edits(staff_client, service, pey):
 
     page = staff_client.get(service.get_absolute_url()).content.decode()
     assert "Registrar un pago en mostrador" not in page and "Cancelar servicio" not in page
-    assert staff_client.post(reverse("staff_push", args=[service.pk, jorge.pk])).status_code == 302
-    assert PaymentRequest.objects.filter(contributor=jorge).exists()  # charging still works
+    # The panel cannot charge a jury row (no number is kept there); the judge types theirs on the link.
+    staff_client.post(reverse("staff_push", args=[service.pk, jorge.pk]))
+    assert not PaymentRequest.objects.filter(contributor=jorge).exists()
+    staff_client.post(reverse("contributor_push", args=[jorge.token]), {"phone": "5512345678"})
+    assert PaymentRequest.objects.filter(contributor=jorge).exists()  # paying still works
 
 
 def test_family_cannot_add_relatives_to_the_jury_service(client, service):
@@ -547,3 +550,130 @@ def test_demo_account_connection_cannot_be_replaced(staff_client, home, pey):
     home.refresh_from_db()
     assert home.pey_api_key_enc == before
     assert not pey.calls
+
+
+def test_jury_family_page_never_asks_for_the_coordinators_digits(client, service, pey):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    assert service.coordinator().phone_last4  # paying the coordinator's share by phone stores a number
+    page = client.get(service.get_family_url()).content.decode()
+    assert "Manda a cada familiar su enlace" in page
+    assert 'name="last4"' not in page
+
+
+def test_jury_links_always_ask_for_the_number_and_offer_only_codi(client, service, pey):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    jorge = contributor(service)
+    assert jorge.phone_last4  # a previous judge typed a number here
+    page = client.get(jorge.get_absolute_url()).content.decode()
+    assert "Tu celular" in page and "Llegará al celular" not in page
+    assert "Pagar con tarjeta" not in page
+    response = client.get(reverse("contributor_card", args=[jorge.token]), follow=True)
+    assert "solo acepta pagos con CoDi" in response.content.decode()
+    assert not pey.calls_to("POST", "/payment-link/create")
+
+
+def test_public_codi_requests_are_capped_per_connection(client, make_service, pey, settings):
+    settings.PUSHES_PER_HOUR_PER_IP = 2
+    service = make_service(people=[("Jorge Treviño", "hijo", ""), ("Marta Garza", "hermana", ""), ("Tomás Garza", "sobrino", "")])
+    people = [contributor(service, name) for name in ("Jorge Treviño", "Marta Garza", "Tomás Garza")]
+    for person in people[:2]:
+        client.post(reverse("contributor_push", args=[person.token]), {"phone": "5512345678"})
+    response = client.post(reverse("contributor_push", args=[people[2].token]), {"phone": "5512345678"}, follow=True)
+    assert "muchas solicitudes desde esta conexión" in response.content.decode()
+    assert len(pey.calls_to("POST", "/codi/pn")) == 2
+
+
+def test_family_page_reloads_itself_when_someone_pays(client, service, pey, staff_user):
+    service.payments_only = True  # no digits to type on the jury's page
+    service.save(update_fields=["payments_only"])
+    page = client.get(service.get_family_url()).content.decode()
+    version = page.split("estado/?v=", 1)[1].split('"', 1)[0]
+    status_url = reverse("family_status", args=[service.family_token])
+    assert client.get(status_url, {"v": version}).status_code == 204
+    jorge = contributor(service)
+    services.record_manual_payment(service, jorge, jorge.share_cents, "cash", "", staff_user)
+    response = client.get(status_url, {"v": version})
+    assert response.status_code == 200 and response["HX-Refresh"] == "true"
+
+
+def test_family_status_respects_the_digit_check(client, service):
+    assert client.get(reverse("family_status", args=[service.family_token]), {"v": "x"}).status_code == 403
+
+
+def test_panel_poll_also_updates_status_payments_and_activity(staff_client, service, staff_user):
+    jorge = contributor(service)
+    services.record_manual_payment(service, jorge, 1000, "cash", "", staff_user)
+    html = staff_client.get(reverse("service_live", args=[service.pk])).content.decode()
+    for block in ('id="service-status"', 'id="payments"', 'id="activity"'):
+        assert f"{block} " in html or f"{block}>" in html
+    assert html.count('hx-swap-oob="true"') == 3
+    assert "Jorge Treviño" in html.split('id="payments"', 1)[1]
+    page = staff_client.get(service.get_absolute_url()).content.decode()
+    assert "hx-swap-oob" not in page  # the full page renders them in place
+
+
+def test_demo_account_settings_are_read_only(staff_client, home):
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    package = Package.objects.create(home=home, name="Cremación directa", price_cents=1_850_000)
+    page = staff_client.get(reverse("settings")).content.decode()
+    assert "solo lectura" in page and "disabled" in page
+    response = staff_client.post(reverse("settings"), {"section": "home", "name": "Otra funeraria"}, follow=True)
+    assert "no se pueden cambiar" in response.content.decode()
+    staff_client.post(reverse("settings"), {"section": "package", "name": "Nuevo", "price": "100", "description": ""})
+    staff_client.post(reverse("package_toggle", args=[package.pk]))
+    home.refresh_from_db()
+    package.refresh_from_db()
+    assert home.name != "Otra funeraria"
+    assert package.active and not Package.objects.filter(name="Nuevo").exists()
+
+
+def test_jury_links_use_a_number_once_and_never_keep_it(client, service, pey):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    jorge = contributor(service)
+    jorge.phone = ""
+    jorge.save()
+    url = reverse("contributor_push", args=[jorge.token])
+
+    response = client.post(url, {"phone": ""}, follow=True)
+    assert "Escribe tu celular de 10 dígitos" in response.content.decode()
+    assert not pey.calls_to("POST", "/codi/pn")
+
+    page = client.post(url, {"phone": "5512345678"}, follow=True).content.decode()
+    assert pey.calls_to("POST", "/codi/pn")[0]["phoneNumber"].endswith("5512345678")
+    jorge.refresh_from_db()
+    assert jorge.phone_last4 == ""  # the next judge cannot reuse it
+    assert "a tu celular" in page and "5678" not in page
+
+
+def test_panel_hides_the_charge_button_on_jury_rows(staff_client, service, pey):
+    service.payments_only = True
+    service.save(update_fields=["payments_only"])
+    html = staff_client.get(reverse("service_live", args=[service.pk])).content.decode()
+    assert "Cobrar con CoDi" not in html and "Reenviar cobro" not in html
+
+
+def test_shared_demo_panel_pushes_are_capped_per_connection(staff_client, home, make_service, pey, settings):
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    settings.PUSHES_PER_HOUR_PER_IP = 2
+    service = make_service(people=[("Jorge Treviño", "hijo", "5500000002"), ("Marta Garza", "hermana", "5500000003")])
+    people = list(service.contributors.order_by("id"))
+    for person in people[:2]:
+        staff_client.post(reverse("staff_push", args=[service.pk, person.pk]))
+    response = staff_client.post(reverse("staff_push", args=[service.pk, people[2].pk]), follow=True)
+    assert "muchas solicitudes desde esta conexión" in response.content.decode()
+    assert len(pey.calls_to("POST", "/codi/pn")) == 2
+
+
+def test_demo_settings_hide_the_real_inbox_and_send_no_test_email(staff_client, home, settings):
+    settings.DEMO_INBOX = "buzon-privado@example.com"
+    home.connection_locked = True
+    home.save(update_fields=["connection_locked"])
+    page = staff_client.get(reverse("settings")).content.decode()
+    assert "buzon-privado" not in page and "Enviar correo de prueba" not in page
+    response = staff_client.post(reverse("test_email"), follow=True)
+    assert "no se pueden cambiar" in response.content.decode()
