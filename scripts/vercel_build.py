@@ -1,4 +1,10 @@
-"""Vercel build step: migrate the database and load the demo data.
+"""Vercel build step: migrate the database and, where asked, load the demo data.
+
+SEED_DEMO decides what happens to the demo funeral home on each deploy:
+
+* ``0`` or unset (production): never touched.
+* ``1``: created, or recreated only when DEMO_VERSION changed.
+* ``reset`` (staging): recreated on every deploy, so staging always starts from the same data.
 
 Vercel runs collectstatic on its own. If no database is attached yet, the build still
 succeeds and prints what is missing, so the first deploy does not block on infrastructure.
@@ -27,8 +33,16 @@ def main() -> int:
         return 0
     run("migrate", "--noinput", env=env)
     run("createcachetable", env=env)
-    if env.get("SEED_DEMO", "1") == "1":
+    seed = env.get("SEED_DEMO", "0").strip().lower()
+    if seed == "reset" and env.get("VERCEL_ENV") == "production":
+        print("SEED_DEMO=reset is ignored in production: it would wipe the demo home on every deploy.", flush=True)
+        seed = "1"
+    if seed == "reset":
+        run("seed_demo", "--reset", env=env)
+    elif seed == "1":
         run("seed_demo", env=env)
+    else:
+        print("SEED_DEMO is off: demo data left as is.", flush=True)
     return 0
 
 

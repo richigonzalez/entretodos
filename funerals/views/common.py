@@ -6,6 +6,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
@@ -40,3 +41,10 @@ def maybe_refresh(service: FuneralService) -> None:
 
 def is_htmx(request: HttpRequest) -> bool:
     return request.headers.get("HX-Request") == "true"
+
+
+def client_ip(request: HttpRequest) -> str:
+    """The visitor's address. On Vercel, X-Real-IP is set by the edge and cannot be forged by the client."""
+    if settings.ON_VERCEL:
+        return request.headers.get("X-Real-IP", "") or request.META.get("REMOTE_ADDR", "")
+    return request.META.get("REMOTE_ADDR", "")

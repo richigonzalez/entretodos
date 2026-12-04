@@ -1,12 +1,12 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from .views import integrations, public, staff
+from .views import auth, integrations, public, staff
 
 urlpatterns = [
     path("", public.landing, name="home"),
     path("registro/", public.signup, name="signup"),
-    path("entrar/", auth_views.LoginView.as_view(redirect_authenticated_user=True), name="login"),
+    path("entrar/", auth.ThrottledLoginView.as_view(), name="login"),
     path("salir/", auth_views.LogoutView.as_view(), name="logout"),
     # Family and contributors (token links)
     path("f/<str:token>/", public.family_page, name="family_page"),
@@ -16,6 +16,7 @@ urlpatterns = [
     path("a/<str:token>/qr/", public.contributor_qr, name="contributor_qr"),
     path("a/<str:token>/tarjeta/", public.contributor_card, name="contributor_card"),
     path("a/<str:token>/comprobante/<int:payment_id>/", public.receipt, name="receipt"),
+    path("a/<str:token>/simular-pago/", public.contributor_simulate, name="contributor_simulate"),
     # Funeral home panel
     path("panel/", staff.dashboard, name="dashboard"),
     path("panel/servicios/nuevo/", staff.service_new, name="service_new"),
@@ -35,6 +36,7 @@ urlpatterns = [
     path("panel/conexion/prueba/", staff.connection_test, name="connection_test"),
     path("panel/conexion/prueba/estado/", staff.connection_test_status, name="connection_test_status"),
     path("panel/conciliar/", staff.reconcile, name="reconcile"),
+    path("panel/cobros/<int:request_id>/simular-pago/", staff.simulate_payment, name="simulate_payment"),
     # Integrations
     path("webhooks/pey/<str:webhook_token>/", integrations.pey_webhook, name="pey_webhook"),
     path("cron/conciliar/", integrations.cron_reconcile, name="cron_reconcile"),

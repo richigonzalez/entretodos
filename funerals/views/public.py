@@ -5,6 +5,7 @@ Family and contributor pages are reached through unguessable tokens shared by Wh
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.core.cache import cache
@@ -17,7 +18,7 @@ from .. import presenters, services
 from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
 from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
 from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
-from .common import maybe_refresh
+from .common import client_ip, maybe_refresh
 
 FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
@@ -51,6 +52,11 @@ def signup(request: HttpRequest) -> HttpResponse:
     if request.user.is_authenticated and hasattr(request.user, "membership"):
         return redirect("dashboard")
     form = SignupForm(request.POST or None)
+    throttle_key = f"signups:{client_ip(request)}"
+    if request.method == "POST" and cache.get(throttle_key, 0) >= settings.SIGNUPS_PER_HOUR_PER_IP:
+        form.is_valid()
+        form.add_error(None, "Se registraron demasiadas funerarias desde esta conexión. Inténtalo en una hora.")
+        return render(request, "registration/signup.html", {"form": form}, status=429)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         first, _, last = data["full_name"].strip().partition(" ")
@@ -60,6 +66,8 @@ def signup(request: HttpRequest) -> HttpResponse:
             )
             home = FuneralHome.objects.create(name=data["home_name"].strip(), email=data["email"])
             Membership.objects.create(user=user, home=home, role=Membership.OWNER)
+        if not cache.add(throttle_key, 1, 60 * 60):
+            cache.incr(throttle_key)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         return redirect("connection")
     return render(request, "registration/signup.html", {"form": form})
@@ -93,6 +101,9 @@ def _contributor_state(contributor: Contributor) -> dict:
     else:
         state = "open"
     payments = list(contributor.payments.order_by("-paid_at"))
+    simulated = None
+    if not settings.PEY_LIVE and state in ("open", "waiting"):
+        simulated = next((r for r in contributor.requests.filter(status=PaymentRequest.PENDING) if r.is_live), None)
     return {
         "contributor": contributor,
         "service": service,
@@ -102,6 +113,7 @@ def _contributor_state(contributor: Contributor) -> dict:
         "live_push": live_push,
         "payments": payments,
         "progress": presenters.progress_for(service),
+        "simulated_request": simulated,
     }
 
 
@@ -182,6 +194,23 @@ def contributor_card(request: HttpRequest, token: str) -> HttpResponse:
         messages.error(request, str(exc))
         return redirect(contributor.get_absolute_url())
     return redirect(req.payment_link_url)
+
+
+@require_POST
+def contributor_simulate(request: HttpRequest, token: str) -> HttpResponse:
+    """Staging only: marks this person's open request as paid, as if their bank had paid it."""
+    if settings.PEY_LIVE:
+        raise Http404
+    contributor = _contributor(token)
+    req = next((r for r in contributor.requests.filter(status=PaymentRequest.PENDING) if r.is_live), None)
+    if req is None:
+        messages.error(request, "No hay un cobro pendiente que simular.")
+    else:
+        try:
+            services.simulate_payment(req)
+        except services.NotAllowed as exc:
+            messages.error(request, str(exc))
+    return redirect(contributor.get_absolute_url())
 
 
 @require_GET

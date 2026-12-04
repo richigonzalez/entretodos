@@ -11,6 +11,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -205,9 +206,12 @@ class Command(BaseCommand):
                 membership.home.delete()
             existing.delete()
 
-        password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(12)
+        password = os.environ.get("DEMO_PASSWORD", "")
+        generated = not password and settings.DEBUG
+        if generated:
+            password = secrets.token_urlsafe(12)
         user = user_model.objects.create_user(
-            username=DEMO_EMAIL, email=DEMO_EMAIL, password=password, first_name="Andrea", last_name="Solís"
+            username=DEMO_EMAIL, email=DEMO_EMAIL, password=password or None, first_name="Andrea", last_name="Solís"
         )
         home = FuneralHome(
             name=DEMO_HOME, phone="5500000000", email=DEMO_EMAIL, address="Av. Ejemplo 100, Ciudad de México", default_deposit_pct=30
@@ -348,5 +352,10 @@ class Command(BaseCommand):
 
         SeedMarker.objects.update_or_create(name="demo", defaults={"version": DEMO_VERSION})
         self.stdout.write(self.style.SUCCESS(f"Demo v{DEMO_VERSION} lista. Usuario: {DEMO_EMAIL}"))
-        if not os.environ.get("DEMO_PASSWORD"):
+        if generated:
+            # Only on a developer's machine (DEBUG): build logs must never contain a password.
             self.stdout.write(f"Contraseña generada: {password}")
+        elif not password:
+            self.stdout.write("Sin DEMO_PASSWORD: la cuenta de demostración no puede entrar hasta que la definas.")
+        else:
+            self.stdout.write("Contraseña tomada de DEMO_PASSWORD.")
