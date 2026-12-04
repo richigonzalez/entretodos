@@ -484,6 +484,17 @@ def test_activity_messages_read_naturally(service, staff_user):
     services.set_excused(marta, False, "Andrea")
     services.record_manual_payment(service, by_name(service, "Laura Treviño"), 100_000, "cash", "", staff_user)
     messages = list(service.activities.order_by("pk").values_list("message", flat=True))
-    assert "Marta Garza ya no coopera en este servicio." in messages
-    assert "Marta Garza vuelve a cooperar." in messages
+    assert "Marta Garza queda sin parte asignada." in messages
+    assert "Marta Garza vuelve a tener parte asignada." in messages
     assert "Pago en mostrador de Laura Treviño: $1,000.00 en efectivo." in messages
+
+
+def test_refresh_looks_up_recent_payment_links(service, pey):
+    req = services.request_link(by_name(service, "Jorge Treviño"), "aportante", "https://x/ok", "https://x/back")
+    services.refresh_service(service)
+    assert pey.calls_to("GET", f"/payment-link/{req.pey_payment_link_id}")
+
+    old = services.request_link(by_name(service, "Marta Garza"), "aportante", "https://x/ok", "https://x/back")
+    PaymentRequest.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
+    services.refresh_service(service)
+    assert not pey.calls_to("GET", f"/payment-link/{old.pey_payment_link_id}")  # the daily reconciliation covers it

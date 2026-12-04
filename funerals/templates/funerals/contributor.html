@@ -52,7 +52,7 @@
     {% else %}
       <form class="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
         {% csrf_token %}
-        {% if contributor.phone_last4 %}
+        {% if contributor.phone_last4 and not service.payments_only %}
           <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
           <p class="hint">Llegará al celular {{ contributor.phone_masked }}. <button type="button" class="linklike" data-reveal="phone-change" aria-expanded="false" aria-controls="phone-change">Usar otro número</button></p>
           <div id="phone-change" class="field" hidden>
@@ -80,7 +80,7 @@
 
     <div class="pay-alt">
       <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
-      {% if home.allow_card %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
+      {% if home.allow_card and not service.payments_only %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}
     </div>
     <div id="qr-slot" class="qr-slot" aria-live="polite"></div>
   {% endif %}

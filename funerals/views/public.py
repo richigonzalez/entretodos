@@ -150,11 +150,26 @@ def contributor_status(request: HttpRequest, token: str) -> HttpResponse:
     return response
 
 
+def _push_budget_spent(request: HttpRequest) -> bool:
+    """Counts one CoDi request from this address; True once it went over the hourly limit."""
+    key = f"push-ip:{client_ip(request)}"
+    if cache.add(key, 1, settings.PUSH_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > settings.PUSHES_PER_HOUR_PER_IP
+    except ValueError:  # expired between add() and incr()
+        cache.add(key, 1, settings.PUSH_WINDOW_SECONDS)
+        return False
+
+
 @require_POST
 def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
     contributor = _contributor(token)
     form = PushForm(request.POST)
-    if form.is_valid():
+    if form.is_valid() and _push_budget_spent(request):
+        # Anyone holding a link can type any number: cap how many phones one connection can ping.
+        messages.error(request, "Se enviaron muchas solicitudes desde esta conexión. Paga con el código QR o inténtalo en una hora.")
+    elif form.is_valid():
         try:
             services.request_push(contributor, "aportante", phone=form.cleaned_data["phone"] or None)
         except services.DemoService as exc:
@@ -229,13 +244,23 @@ def _family_session_key(service: FuneralService) -> str:
     return f"family:{service.pk}"
 
 
+def _needs_family_check(request: HttpRequest, service: FuneralService, coordinator: Contributor | None) -> bool:
+    """The coordinator's page asks for the last 4 digits of their phone, except on the jury's shared service."""
+    if service.payments_only or request.session.get(_family_session_key(service)):
+        return False
+    return bool(coordinator and coordinator.phone_last4)
+
+
+def _family_version(service: FuneralService) -> str:
+    rows = presenters.contributor_rows(service)
+    return f"{service.status}-{service.paid_cents}-" + ".".join(f"{r.contributor.pk}{r.state[0]}" for r in rows)
+
+
 @require_http_methods(["GET", "POST"])
 def family_page(request: HttpRequest, token: str) -> HttpResponse:
     service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
     coordinator = service.coordinator()
-    needs_check = bool(coordinator and coordinator.phone_last4) and not request.session.get(_family_session_key(service))
-
-    if needs_check:
+    if _needs_family_check(request, service, coordinator):
         lock_key = f"family-attempts:{service.pk}"
         attempts = cache.get(lock_key, 0)
         form = FamilyAccessForm(request.POST or None)
@@ -281,5 +306,20 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
             "progress": presenters.progress_for(service),
             "add_form": add_form,
             "activities": service.activities.all()[:12],
+            "version": _family_version(service),
         },
     )
+
+
+@require_GET
+def family_status(request: HttpRequest, token: str) -> HttpResponse:
+    """Polled by the family page. 204 while nothing changed; otherwise asks htmx to reload the page."""
+    service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
+    if _needs_family_check(request, service, service.coordinator()):
+        return HttpResponse(status=403)
+    maybe_refresh(service)
+    if _family_version(service) == request.GET.get("v", ""):
+        return HttpResponse(status=204)
+    response = HttpResponse(status=200)
+    response["HX-Refresh"] = "true"
+    return response

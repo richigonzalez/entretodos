@@ -1,5 +1,5 @@
 {% load entretodos %}
-<div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}5s{% else %}20s{% endif %}" hx-swap="outerHTML">
+<div id="live" class="live" hx-get="{% url 'service_live' service.pk %}" hx-trigger="every {% if has_pending %}4s{% else %}10s{% endif %}" hx-swap="outerHTML">
   <div class="live__altar">
     {% include "funerals/partials/veladoras.html" %}
     {% include "funerals/partials/progress.html" %}

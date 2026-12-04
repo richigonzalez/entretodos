@@ -71,7 +71,7 @@ class ContributorRow:
             "partial": "Pagó una parte",
             "waiting": "Solicitud enviada",
             "pending": "Pendiente",
-            "excused": "No coopera",
+            "excused": "Sin parte asignada",
         }[self.state]
 
 
