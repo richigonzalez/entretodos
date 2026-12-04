@@ -327,13 +327,20 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     """Sends a CoDi request to the contributor's banking app (rate limited to avoid unsolicited charges)."""
     service = contributor.service
     _refuse_demo(service, "push")
+    # The jury's links are shared by every judge: a number is used once and never kept,
+    # so nobody can send a real charge to the phone the previous judge typed.
+    shared = service.payments_only
+    normalized = ""
     if phone:
-        normalized = domain.normalize_phone(phone)
+        normalized = domain.normalize_phone(phone) or ""
         if not normalized:
             raise NotAllowed("Escribe un celular de 10 dígitos.")
-        contributor.phone = normalized
-        contributor.save(update_fields=["phone_enc", "phone_last4"])
-    target = contributor.phone
+        if not shared:
+            contributor.phone = normalized
+            contributor.save(update_fields=["phone_enc", "phone_last4"])
+    elif shared:
+        raise NotAllowed("Escribe tu celular de 10 dígitos.")
+    target = normalized if shared else contributor.phone
     if not target:
         raise NotAllowed("Esta persona no tiene celular registrado.")
     amount = amount_cents if amount_cents is not None else _pending_for(contributor)
@@ -345,7 +352,8 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
         status=PaymentRequest.FAILED
     )
     if recent.count() >= PUSH_DAILY_LIMIT:
-        raise NotAllowed("Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que pague con QR o tarjeta.")
+        other_way = "con el código QR" if shared else "con QR o tarjeta"
+        raise NotAllowed(f"Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que pague {other_way}.")
     last = recent.first()
     if last and last.created_at > now - PUSH_COOLDOWN and last.is_live:
         minutes = int((last.created_at + PUSH_COOLDOWN - now).total_seconds() // 60) + 1

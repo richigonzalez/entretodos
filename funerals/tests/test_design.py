@@ -293,3 +293,51 @@ def test_jury_round_renews_once_even_when_two_visitors_arrive_together(db, staff
 def test_regular_services_are_never_renewed(service, staff_user):
     _pay_every_share(service, staff_user)
     assert services.renew_jury_round(service, now=timezone.now() + timedelta(days=1)) is None
+
+
+def test_the_panel_opens_the_next_jury_round(db, client, staff_user):
+    from django.contrib.auth import get_user_model
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    _pay_every_share(jury, staff_user)
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
+    client.force_login(get_user_model().objects.get(username=seed_demo.DEMO_EMAIL))
+    page = client.get("/panel/").content.decode()
+    current = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    assert current.pk != jury.pk and current.status == FuneralService.COLLECTING
+    assert "Rosario Quintero Ávila" in page  # listed again under "En curso"
+    client.get("/panel/")
+    assert FuneralService.objects.filter(payments_only=True).count() == 2  # renewed once, old rounds left alone
+
+
+def test_a_paid_jury_page_keeps_checking_for_the_next_round(db, client, staff_user):
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    _pay_every_share(jury, staff_user)
+    assert "/f/jurado/estado/" in client.get("/f/jurado/").content.decode()
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
+    response = client.get("/f/jurado/estado/", {"v": "old"})
+    assert response.status_code == 200 and response["HX-Refresh"] == "true"
+
+
+def test_migration_forgets_phones_kept_on_jury_links(db):
+    import importlib
+
+    from django.apps import apps
+
+    from funerals.models import Contributor
+
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
+    judge = jury.contributors.get(token="jurado-3")
+    judge.phone = "5512345678"
+    judge.save()
+    regular = Contributor.objects.exclude(service__payments_only=True).exclude(phone_last4="").first()
+
+    importlib.import_module("funerals.migrations.0007_forget_jury_phones").forget(apps, None)
+
+    judge.refresh_from_db()
+    regular.refresh_from_db()
+    assert judge.phone_last4 == "" and judge.phone_enc == ""
+    assert regular.phone_last4  # other families keep theirs

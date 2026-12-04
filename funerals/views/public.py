@@ -18,7 +18,7 @@ from .. import presenters, services
 from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
 from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
 from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
-from .common import client_ip, current_jury_service, maybe_refresh
+from .common import client_ip, current_jury_service, maybe_refresh, push_budget_spent
 
 FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
@@ -153,23 +153,11 @@ def contributor_status(request: HttpRequest, token: str) -> HttpResponse:
     return response
 
 
-def _push_budget_spent(request: HttpRequest) -> bool:
-    """Counts one CoDi request from this address; True once it went over the hourly limit."""
-    key = f"push-ip:{client_ip(request)}"
-    if cache.add(key, 1, settings.PUSH_WINDOW_SECONDS):
-        return False
-    try:
-        return cache.incr(key) > settings.PUSHES_PER_HOUR_PER_IP
-    except ValueError:  # expired between add() and incr()
-        cache.add(key, 1, settings.PUSH_WINDOW_SECONDS)
-        return False
-
-
 @require_POST
 def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
     contributor = _contributor(token)
     form = PushForm(request.POST)
-    if form.is_valid() and _push_budget_spent(request):
+    if form.is_valid() and push_budget_spent(request):
         # Anyone holding a link can type any number: cap how many phones one connection can ping.
         messages.error(request, "Se enviaron muchas solicitudes desde esta conexión. Paga con el código QR o inténtalo en una hora.")
     elif form.is_valid():

@@ -55,6 +55,18 @@ def maybe_refresh(service: FuneralService) -> None:
         services.refresh_service(service)
 
 
+def push_budget_spent(request: HttpRequest) -> bool:
+    """Counts one CoDi request from this address; True once it went over the hourly limit."""
+    key = f"push-ip:{client_ip(request)}"
+    if cache.add(key, 1, settings.PUSH_WINDOW_SECONDS):
+        return False
+    try:
+        return cache.incr(key) > settings.PUSHES_PER_HOUR_PER_IP
+    except ValueError:  # expired between add() and incr()
+        cache.add(key, 1, settings.PUSH_WINDOW_SECONDS)
+        return False
+
+
 def is_htmx(request: HttpRequest) -> bool:
     return request.headers.get("HX-Request") == "true"
 
