@@ -341,3 +341,23 @@ def test_migration_forgets_phones_kept_on_jury_links(db):
     regular.refresh_from_db()
     assert judge.phone_last4 == "" and judge.phone_enc == ""
     assert regular.phone_last4  # other families keep theirs
+
+
+@pytest.mark.django_db
+def test_demo_mother_is_renamed_in_place_without_touching_real_services():
+    import importlib
+
+    from django.apps import apps
+
+    call_command("seed_demo")
+    demo = FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)
+    FuneralService.objects.filter(pk=demo.pk).update(deceased_name="Rosa María Treviño Garza")
+    real = FuneralService.objects.exclude(pk=demo.pk).first()
+    FuneralService.objects.filter(pk=real.pk).update(deceased_name="Rosa María Treviño Garza")
+
+    importlib.import_module("funerals.migrations.0008_rename_demo_mother").rename(apps, None)
+
+    demo.refresh_from_db()
+    real.refresh_from_db()
+    assert demo.deceased_name == "Rosa María Garza de Treviño"
+    assert real.deceased_name == "Rosa María Treviño Garza"
