@@ -15,7 +15,9 @@ def flag(apps, schema_editor):
     FuneralService = apps.get_model("funerals", "FuneralService")
     homes = FuneralHome.objects.filter(email=DEMO_EMAIL, memberships__user__username=DEMO_EMAIL)
     # No deadline either: the jury pays over several days and a past date would read as overdue.
-    FuneralService.objects.filter(home__in=homes, family_token=JURY_FAMILY_TOKEN).update(payments_only=True, payment_deadline_at=None)
+    jury = FuneralService.objects.filter(home__in=homes, family_token=JURY_FAMILY_TOKEN)
+    jury.update(payments_only=True, payment_deadline_at=None)
+    jury.filter(status="draft").update(status="collecting")  # its links are already out: it is collecting, not a draft
     homes.update(connection_locked=True)
 
 

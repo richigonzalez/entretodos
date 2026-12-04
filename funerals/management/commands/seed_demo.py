@@ -381,7 +381,9 @@ class Command(BaseCommand):
             demo=False,
             deadline=False,  # it stays open for the whole judging period
         )
-        FuneralService.objects.filter(pk=jury.pk).update(family_token=JURY_FAMILY_TOKEN, payments_only=True)
+        FuneralService.objects.filter(pk=jury.pk).update(
+            family_token=JURY_FAMILY_TOKEN, payments_only=True, status=FuneralService.COLLECTING
+        )
         FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True)
         for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
             Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
