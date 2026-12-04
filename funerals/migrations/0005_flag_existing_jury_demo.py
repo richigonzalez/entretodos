@@ -14,7 +14,8 @@ def flag(apps, schema_editor):
     FuneralHome = apps.get_model("funerals", "FuneralHome")
     FuneralService = apps.get_model("funerals", "FuneralService")
     homes = FuneralHome.objects.filter(email=DEMO_EMAIL, memberships__user__username=DEMO_EMAIL)
-    FuneralService.objects.filter(home__in=homes, family_token=JURY_FAMILY_TOKEN).update(payments_only=True)
+    # No deadline either: the jury pays over several days and a past date would read as overdue.
+    FuneralService.objects.filter(home__in=homes, family_token=JURY_FAMILY_TOKEN).update(payments_only=True, payment_deadline_at=None)
     homes.update(connection_locked=True)
 
 
