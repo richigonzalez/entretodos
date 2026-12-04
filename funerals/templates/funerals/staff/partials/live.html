@@ -41,4 +41,6 @@
       {% endwith %}{% endfor %}
     </tbody>
   </table>
+  {% if unsuggested %}<p class="live__outside">Faltan {{ unsuggested|mxn_short }} que no se le sugieren a nadie: hubo quien cooperó con menos de lo sugerido.</p>{% endif %}
+  {% if outside_gifts %}<p class="live__outside">Además {% if outside_count == 1 %}cooperó una persona que no es{% else %}cooperaron {{ outside_count }} personas que no son{% endif %} de la familia: {{ outside_total|mxn_short }} en total.</p>{% endif %}
 </div>

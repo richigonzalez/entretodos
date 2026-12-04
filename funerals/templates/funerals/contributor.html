@@ -6,20 +6,26 @@
 <meta property="og:description" content="{{ home.name }}. Coopera con lo que puedas desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
-{% include "funerals/partials/esquela.html" %}
+{% include "funerals/partials/esquela.html" with public=contributor.is_guest %}
 
+{% if not contributor.is_guest %}{# someone outside the family never sees the family's amounts #}
 <section class="altar" aria-label="Avance de la familia">
   {% include "funerals/partials/veladoras.html" %}
   {% include "funerals/partials/progress.html" %}
 </section>
+{% endif %}
 
 <section class="sheet sheet--{{ state }}" aria-labelledby="pay-title">
   {% if card_return %}<p class="callout">Estamos confirmando tu pago con tarjeta. Esta página se actualiza sola.</p>{% endif %}
   {% if state == "paid" %}
     <div class="sheet__done">
       {% include "funerals/partials/veladora.html" with state="lit" size="hero" %}
-      <h2 id="pay-title" class="sheet__title">Gracias, {% first_name contributor.name %}.</h2>
+      <h2 id="pay-title" class="sheet__title">Gracias{% if contributor.name %}, {% first_name contributor.name %}{% endif %}.</h2>
+      {% if contributor.is_guest %}
+      <p>Tu cooperación de {{ given_cents|mxn_short }} llegó a {{ home.name }}.{% if contributor.message %} La familia recibe también tus palabras.{% endif %}</p>
+      {% else %}
       <p>Tu veladora ya está encendida. Tu cooperación de {{ given_cents|mxn_short }} llegó a {{ home.name }}.</p>
+      {% endif %}
     </div>
     <ul class="receipts">
       {% for p in payments %}
@@ -48,12 +54,15 @@
     <div class="waiting" role="status">
       {% include "funerals/partials/veladora.html" with state="waiting" size="small" %}
       <div>
-        <p>Te enviamos una solicitud de cobro CoDi por {{ live_push.amount_cents|mxn_short }} {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y tu veladora se encenderá aquí.</p>
+        <p>Te enviamos una solicitud de cobro CoDi por {{ live_push.amount_cents|mxn_short }} {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y {% if contributor.is_guest %}aquí verás que llegó{% else %}tu veladora se encenderá aquí{% endif %}.</p>
         <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
       </div>
     </div>
   {% else %}
-    {% if state == "excused" %}
+    {% if contributor.is_guest %}
+    <h2 id="pay-title" class="sheet__title">Elige cómo pagar</h2>
+    <p class="sheet__sub">Con CoDi desde la app de tu banco: te llega una solicitud a tu celular, o escaneas un código QR.</p>
+    {% elif state == "excused" %}
     <h2 id="pay-title" class="sheet__title">No tienes un monto sugerido</h2>
     <p>La familia acordó no sugerirte un monto. Si aun así quieres cooperar, puedes hacerlo aquí con lo que quieras.</p>
     {% else %}

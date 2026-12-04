@@ -1,11 +1,12 @@
 {% load entretodos %}
 {# One form for every way to pay. The amount is a suggestion the person can change. #}
+{% if qr_first %}<div id="qr-slot" class="qr-slot" aria-live="polite" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-trigger="load"></div>{% endif %}
 <form class="pay-form" id="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
   {% csrf_token %}
   <div class="field field--amount">
     <label for="id_amount">¿Con cuánto quieres cooperar?</label>
     <div class="money"><span class="money__sign" aria-hidden="true">$</span>{{ push_form.amount }}</div>
-    <p class="hint" id="amount-hint">{% if pending_cents %}Puedes poner más o menos{% else %}Pon lo que quieras{% endif %}, hasta {{ room_cents|mxn_short }}: es lo que falta para cubrir el servicio.</p>
+    <p class="hint" id="amount-hint">{% if contributor.is_guest %}Puedes cambiar la cantidad si quieres.{% else %}{% if pending_cents %}Puedes poner más o menos{% else %}Pon lo que quieras{% endif %}, hasta {{ room_cents|mxn_short }}: es lo que falta para cubrir el servicio.{% endif %}</p>
   </div>
   {% if contributor.phone_last4 and not service.payments_only %}
     <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
@@ -25,7 +26,7 @@
 </form>
 
 <div class="pay-alt">
-  <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
-  {% if home.allow_card and not service.payments_only %}<button class="btn btn--quiet" type="submit" form="pay-form" formaction="{% url 'contributor_card' contributor.token %}">Pagar con tarjeta</button>{% endif %}
+  <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-target="#qr-slot" hx-swap="innerHTML">{% if qr_first %}Actualizar el código QR{% else %}Mostrar código QR{% endif %}</button>
+  {% if home.allow_card and not service.payments_only %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow" data-with-amount="#id_amount">Pagar con tarjeta</a>{% endif %}
 </div>
-<div id="qr-slot" class="qr-slot" aria-live="polite"></div>
+{% if not qr_first %}<div id="qr-slot" class="qr-slot" aria-live="polite"></div>{% endif %}

@@ -18,6 +18,10 @@ urlpatterns = [
     path("a/<str:token>/tarjeta/", public.contributor_card, name="contributor_card"),
     path("a/<str:token>/comprobante/<int:payment_id>/", public.receipt, name="receipt"),
     path("a/<str:token>/simular-pago/", public.contributor_simulate, name="contributor_simulate"),
+    path("cooperar/<str:token>/", public.guest_page, name="guest_page"),
+    path("sala/<str:token>/", public.sala_page, name="sala_page"),
+    path("sala/<str:token>/estado/", public.sala_status, name="sala_status"),
+    path("sala/<str:token>/simular-pago/", public.sala_simulate, name="sala_simulate"),
     # Funeral home panel
     path("panel/", staff.dashboard, name="dashboard"),
     path("panel/servicios/nuevo/", staff.service_new, name="service_new"),

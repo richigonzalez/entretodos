@@ -14,11 +14,19 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .. import presenters, services
-from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
+from .. import domain, presenters, services
+from ..forms import ContributorForm, FamilyAccessForm, GuestForm, PushForm, SignupForm
 from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
 from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
-from .common import client_ip, current_jury_service, maybe_refresh, push_budget_spent
+from .common import (
+    client_ip,
+    current_jury_service,
+    guest_budget_spent,
+    maybe_refresh,
+    phone_pushes_exhausted,
+    push_budget_spent,
+    record_phone_push,
+)
 
 FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
@@ -136,6 +144,7 @@ def contributor_page(request: HttpRequest, token: str) -> HttpResponse:
     context["candles_label"] = presenters.candles_label(rows)
     context["push_form"] = PushForm(initial={"amount": context["pending_cents"] or None})
     context["card_return"] = request.GET.get("pago") == "tarjeta"
+    context["qr_first"] = request.GET.get("pagar") == "qr" and context["state"] in ("open", "excused")
     context["version"] = _state_version(context)
     return render(request, "funerals/contributor.html", context)
 
@@ -161,15 +170,24 @@ def contributor_status(request: HttpRequest, token: str) -> HttpResponse:
 @require_POST
 def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
     contributor = _contributor(token)
+    guest = contributor.is_guest
     form = PushForm(request.POST)
-    if form.is_valid() and push_budget_spent(request):
+    phone = (form.cleaned_data.get("phone") or contributor.phone) if form.is_valid() else ""
+    if form.is_valid() and push_budget_spent(request, service=contributor.service if guest else None):
         # Anyone holding a link can type any number: cap how many phones one connection can ping.
         messages.error(request, "Se enviaron muchas solicitudes desde esta conexión. Paga con el código QR o inténtalo en una hora.")
+    elif form.is_valid() and guest and phone and phone_pushes_exhausted(contributor.service, phone):
+        messages.error(request, "A ese celular ya le enviamos varias solicitudes hoy. Paga con el código QR.")
     elif form.is_valid():
         try:
             services.request_push(
-                contributor, "aportante", phone=form.cleaned_data["phone"] or None, amount_cents=form.cleaned_data["amount"]
+                contributor,
+                "invitado" if guest else "aportante",
+                phone=form.cleaned_data["phone"] or None,
+                amount_cents=form.cleaned_data["amount"],
             )
+            if guest and phone:
+                record_phone_push(contributor.service, phone)
         except services.DemoService as exc:
             messages.info(request, str(exc))
         except (services.NotAllowed, services.PaymentServiceDown) as exc:
@@ -197,12 +215,15 @@ def contributor_qr(request: HttpRequest, token: str) -> HttpResponse:
     return render(request, "funerals/partials/qr.html", context)
 
 
-@require_POST
+@require_GET
 def contributor_card(request: HttpRequest, token: str) -> HttpResponse:
-    """Creates (or reuses) a pey payment link for the chosen amount and sends the payer there."""
+    """Creates (or reuses) a pey payment link for the chosen amount and sends the payer there.
+
+    A GET link on purpose: the CSP's form-action 'self' would stop a form that redirects to pey.
+    """
     contributor = _contributor(token)
     page = request.build_absolute_uri(contributor.get_absolute_url())
-    form = PushForm(request.POST)
+    form = PushForm({"amount": request.GET.get("monto", "")})
     if not form.is_valid() and "amount" in form.errors:
         messages.error(request, form.errors["amount"][0])
         return redirect(contributor.get_absolute_url())
@@ -306,10 +327,17 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
     for row in rows:
         url = request.build_absolute_uri(row.contributor.get_absolute_url())
         people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(presenters.share_message(row.contributor, url))})
+    guest_url = request.build_absolute_uri(service.get_guest_url())
+    gifts = presenters.outside_gifts(service)
     return render(
         request,
         "funerals/family.html",
         {
+            "guest_url": guest_url,
+            "guest_whatsapp": presenters.whatsapp_url(presenters.guest_message(service, guest_url)),
+            "gifts": gifts,
+            "outside_count": presenters.outside_people(gifts, service),
+            "unsuggested": presenters.unsuggested_cents(service, rows),
             "service": service,
             "home": service.home,
             "coordinator": coordinator,
@@ -336,3 +364,119 @@ def family_status(request: HttpRequest, token: str) -> HttpResponse:
     response = HttpResponse(status=200)
     response["HX-Refresh"] = "true"
     return response
+
+
+# ---------------------------------------------------------------- people outside the family
+
+
+def _guest_service(token: str) -> FuneralService:
+    service = get_object_or_404(FuneralService.objects.select_related("home"), guest_token=token, is_test=False)
+    return current_jury_service(service)
+
+
+@require_http_methods(["GET", "POST"])
+def guest_page(request: HttpRequest, token: str) -> HttpResponse:
+    """Anyone with the link can cooperate with any amount, no account and no suggestion."""
+    service = _guest_service(token)
+    form = GuestForm(request.POST or None)
+    open_ = service.is_open and service.pending_cents > 0
+    if request.method == "POST" and open_ and form.is_valid():
+        data = form.cleaned_data
+        wants_push = request.POST.get("via") != "otro"
+        if data["amount"] > service.pending_cents:
+            # Someone outside the family never learns the family's balance, not even from an error.
+            form.add_error("amount", "Esa cantidad es más de lo que le falta a la familia. Prueba con una cantidad menor.")
+        elif wants_push and not data["phone"]:
+            form.add_error("phone", "Escribe tu celular para recibir la solicitud de CoDi, o elige pagar con QR.")
+        elif wants_push and phone_pushes_exhausted(service, data["phone"]):
+            form.add_error("phone", "A ese celular ya le enviamos varias solicitudes hoy. Elige pagar con QR.")
+        elif guest_budget_spent(request, service):
+            form.add_error(None, "Se registraron muchas cooperaciones desde esta conexión. Inténtalo en una hora.")
+        else:
+            try:
+                guest = services.add_guest(service, data["name"], data["amount"], data["message"])
+            except services.NotAllowed as exc:
+                form.add_error(None, str(exc))
+            else:
+                qr_first = f"{guest.get_absolute_url()}?pagar=qr"
+                if not wants_push:
+                    return redirect(qr_first)
+                if push_budget_spent(request, service=service):
+                    messages.info(
+                        request, "Desde esta red ya se enviaron muchas solicitudes. Paga con el código QR desde la app de tu banco."
+                    )
+                    return redirect(qr_first)
+                try:
+                    services.request_push(guest, "invitado", phone=data["phone"], amount_cents=data["amount"])
+                except services.DemoService as exc:
+                    messages.info(request, str(exc))
+                except (services.NotAllowed, services.PaymentServiceDown) as exc:
+                    messages.error(request, str(exc))
+                    return redirect(qr_first)
+                else:
+                    record_phone_push(service, data["phone"])
+                return redirect(guest.get_absolute_url())
+    return render(
+        request,
+        "funerals/guest.html",
+        {"service": service, "home": service.home, "form": form, "open": open_, "people": presenters.people_who_cooperated(service)},
+    )
+
+
+def _sala_context(request: HttpRequest, service: FuneralService) -> dict:
+    context: dict = {"service": service, "home": service.home, "people": presenters.people_who_cooperated(service)}
+    if service.status == FuneralService.CANCELLED:
+        context["cancelled"] = True
+        return context
+    if not service.is_open or service.pending_cents <= 0:
+        context["covered"] = True
+        return context
+    if not service.is_demo and services.sala_mode(service) == "link":
+        services.close_sala_qr(service)
+        url = request.build_absolute_uri(service.get_guest_url())
+        context.update(mode="link", svg=presenters.qr_svg(url, "Código QR para cooperar desde tu celular"))
+        return context
+    context["mode"] = "open"
+    try:
+        req = services.request_sala_qr(service)
+    except services.DemoService as exc:
+        context["notice"] = str(exc)
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        context["error"] = str(exc)
+    else:
+        context.update(req=req, svg=presenters.qr_svg(req.qr_string, "Código QR de CoDi para cooperar"))
+        if not settings.PEY_LIVE:
+            context["simulated_request"] = req
+    return context
+
+
+@require_GET
+def sala_page(request: HttpRequest, token: str) -> HttpResponse:
+    """The wake-room screen: a CoDi QR where each person types how much, and nothing about amounts."""
+    service = _guest_service(token)
+    maybe_refresh(service)
+    return render(request, "funerals/sala.html", _sala_context(request, service))
+
+
+@require_GET
+def sala_status(request: HttpRequest, token: str) -> HttpResponse:
+    """Polled by the screen: re-renders the panel so a new QR, the count or "ya está cubierto" show up."""
+    service = _guest_service(token)
+    maybe_refresh(service)
+    return render(request, "funerals/partials/sala_panel.html", _sala_context(request, service))
+
+
+@require_POST
+def sala_simulate(request: HttpRequest, token: str) -> HttpResponse:
+    """Staging only: someone scans the screen and pays the amount typed here."""
+    if settings.PEY_LIVE:
+        raise Http404
+    service = _guest_service(token)
+    req = get_object_or_404(PaymentRequest, pk=request.POST.get("request", ""), service=service, created_by=services.SALA)
+    try:
+        services.simulate_payment(req, domain.parse_mxn(request.POST.get("amount", "")))
+    except domain.InvalidAmount:
+        messages.error(request, "Escribe un monto en pesos, por ejemplo 500.")
+    except services.NotAllowed as exc:
+        messages.error(request, str(exc))
+    return redirect(service.get_sala_url())

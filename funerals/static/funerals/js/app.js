@@ -38,6 +38,16 @@
       copy(target);
       return;
     }
+    // «Pagar con tarjeta» is a link, not a form: the CSP (form-action 'self') would block a form
+    // that redirects to pey's checkout. The link carries the amount typed in the field.
+    var withAmount = event.target.closest("[data-with-amount]");
+    if (withAmount) {
+      var amountField = document.querySelector(withAmount.getAttribute("data-with-amount"));
+      var base = withAmount.getAttribute("href").split("?")[0];
+      var typed = amountField ? amountField.value.trim() : "";
+      withAmount.setAttribute("href", typed ? base + "?monto=" + encodeURIComponent(typed) : base);
+      return;
+    }
     var reveal = event.target.closest("[data-reveal]");
     if (reveal) {
       var panel = document.getElementById(reveal.getAttribute("data-reveal"));
@@ -49,6 +59,27 @@
       }
     }
   });
+
+  // ---------------------------------------------------------------- wake-room screen
+  // A tablet left on the chapel's table must not dim or lock, and full screen hides the browser.
+  if (document.body.classList.contains("sala-page")) {
+    var keepAwake = function () {
+      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+      navigator.wakeLock.request("screen").catch(function () {});
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
+    var fullButton = document.querySelector("[data-fullscreen]");
+    if (fullButton && document.documentElement.requestFullscreen) {
+      fullButton.hidden = false;
+      fullButton.addEventListener("click", function () {
+        document.documentElement.requestFullscreen().catch(function () {});
+      });
+      document.addEventListener("fullscreenchange", function () {
+        fullButton.hidden = Boolean(document.fullscreenElement);
+      });
+    }
+  }
 
   document.addEventListener("submit", function (event) {
     var form = event.target;

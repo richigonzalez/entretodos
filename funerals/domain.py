@@ -86,7 +86,7 @@ class Member:
     custom_share_cents: int | None = None
 
 
-def _base_shares(total_cents: int, members: list[Member], mode: str) -> dict[int, int]:
+def base_shares(total_cents: int, members: list[Member], mode: str) -> dict[int, int]:
     """What each member would be asked for if nobody had given anything yet."""
     active = [m for m in members if not m.excused]
     base = {m.id: 0 for m in members}
@@ -123,7 +123,7 @@ def compute_shares(total_cents: int, members: list[Member], mode: str = "equal",
     """
     if not members:
         return {}
-    base = _base_shares(total_cents, members, mode)
+    base = base_shares(total_cents, members, mode)
     shares: dict[int, int] = {}
     open_members: list[Member] = []
     for m in members:

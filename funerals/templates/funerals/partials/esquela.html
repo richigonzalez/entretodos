@@ -6,5 +6,5 @@
     Velación{% if service.wake_starts_at %} el {{ service.wake_starts_at|date:"l j \d\e F, H:i"|lower }}&nbsp;h{% endif %}{% if service.wake_location %}<br>{{ service.wake_location }}{% endif %}
   </p>
   {% endif %}
-  {% if service.notes_for_family and not compact %}<p class="esquela__nota">{{ service.notes_for_family|linebreaksbr }}</p>{% endif %}
+  {% if service.notes_for_family and not compact and not public %}<p class="esquela__nota">{{ service.notes_for_family|linebreaksbr }}</p>{% endif %}
 </header>

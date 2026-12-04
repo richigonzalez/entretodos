@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load entretodos %}
+{% block title %}{{ service.deceased_name }}{% endblock %}
+{% block body_class %}noche sala-page{% endblock %}
+{% block body %}
+{# Shown on the wake room's screen or tablet: no amounts, no names, only the QR and a thank-you. #}
+<button class="btn btn--small btn--ghost sala__full" type="button" data-fullscreen hidden>Pantalla completa</button>
+<main id="contenido" class="sala">
+  <div class="sala__esquela">
+    {% if service.is_demo %}<p class="demo-note" role="note">Demostración con datos ficticios.</p>{% endif %}
+    {% include "funerals/partials/esquela.html" with public=True %}
+    <p class="sala__home">{{ home.name }}</p>
+  </div>
+  {% include "funerals/partials/sala_panel.html" %}
+</main>
+{% endblock %}
