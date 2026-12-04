@@ -361,3 +361,12 @@ def test_demo_mother_is_renamed_in_place_without_touching_real_services():
     real.refresh_from_db()
     assert demo.deceased_name == "Rosa María Garza de Treviño"
     assert real.deceased_name == "Rosa María Treviño Garza"
+
+
+def test_sheet_links_do_not_repaint_buttons():
+    """«Pagar mi parte» is a .btn--primary inside .sheet: a bare `.sheet a` colour made it luto on luto."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "static/funerals/css/app.css").read_text()
+    assert ".sheet a { color" not in css
+    assert ".sheet a:not(.btn) { color: var(--luto); }" in css
