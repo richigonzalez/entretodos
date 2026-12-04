@@ -27,7 +27,7 @@
           <p class="stage__who">Servicio de Rosa María Treviño</p>
           <p class="stage__total"><span class="num" data-stage-total>{{ stage_total|mxn_short }}</span> <span class="stage__of">de {{ stage_total|mxn_short }}</span></p>
           <div class="meter__track stage__track" aria-hidden="true"><span class="meter__fill w-100" data-stage-fill></span><span class="meter__tick at-{{ stage_deposit_pct }}"></span></div>
-          <p class="stage__status is-confirmed" data-stage-status data-waiting="Faltan {{ stage_deposit|mxn_short }} para el anticipo" data-confirmed="Anticipo cubierto: servicio confirmado" data-settled="Servicio liquidado entre {{ stage|length }} familiares">Servicio liquidado entre {{ stage|length }} familiares</p>
+          <p class="stage__status is-confirmed" data-stage-status data-waiting="Faltan {{ stage_deposit|mxn_short }} para el anticipo" data-confirmed="Anticipo cubierto, servicio confirmado" data-settled="Servicio liquidado entre {{ stage|length }} familiares">Servicio liquidado entre {{ stage|length }} familiares</p>
         </div>
         <ul class="veladoras stage__candles">
           {% for name, amount in stage %}

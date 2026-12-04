@@ -25,7 +25,7 @@ Si tu banco no tiene CoDi activado, actívalo en su app o paga con el QR. Si apa
 
 ## 3. Recorre el resto del panel (5 minutos)
 
-1. Abre **Rosa María Treviño Garza**, un servicio a medio cobrar con todos los casos: pagos por solicitud al celular, QR, tarjeta y en mostrador, un familiar autorizando en su banco, una familiar sin parte asignada y el historial de movimientos.
+1. Abre **Rosa María Garza de Treviño**, un servicio a medio cobrar con todos los casos: pagos por solicitud al celular, QR, tarjeta y en mostrador, un familiar autorizando en su banco, una familiar sin parte asignada y el historial de movimientos.
 2. En «En curso» también están uno recién abierto (Guadalupe Ochoa Ramírez), un borrador (Miguel Ángel Cárdenas Soto) y uno confirmado con montos personalizados y un pago de más (Carmen Elizondo Ruiz). En «Liquidados» y «Cancelados» están los cerrados, entre ellos uno cancelado con saldo a devolver. Verás también servicios de otros jurados.
 3. **Crea tu propio servicio** para probar el flujo completo de la funeraria:
    - Pulsa «Nuevo servicio», escribe cualquier nombre, deja «Sin paquete» y en «Conceptos adicionales» escribe `Prueba, 2`.

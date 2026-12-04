@@ -306,7 +306,7 @@ def test_reconcile_from_panel(staff_client, home, pey):
 
 def test_contributor_page_shows_esquela_and_amount(client, service):
     body = client.get(contributor(service).get_absolute_url()).content.decode()
-    assert "Rosa María Treviño Garza" in body
+    assert "Rosa María Garza de Treviño" in body
     assert "Jorge, tu parte es" in body
     assert "$10,000<" in body  # whole pesos without ".00"
     assert "••••••0002" in body
