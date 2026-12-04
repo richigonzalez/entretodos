@@ -41,4 +41,5 @@
       {% endwith %}{% endfor %}
     </tbody>
   </table>
+  {% if outside_gifts %}<p class="live__outside">Además {% if outside_gifts|length == 1 %}cooperó una persona que no es{% else %}cooperaron {{ outside_gifts|length }} personas que no son{% endif %} de la familia: {{ outside_total|mxn_short }} en total.</p>{% endif %}
 </div>

@@ -14,11 +14,11 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .. import presenters, services
-from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
+from .. import domain, presenters, services
+from ..forms import ContributorForm, FamilyAccessForm, GuestForm, PushForm, SignupForm
 from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
 from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
-from .common import client_ip, current_jury_service, maybe_refresh, push_budget_spent
+from .common import client_ip, current_jury_service, guest_budget_spent, maybe_refresh, push_budget_spent
 
 FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
@@ -306,10 +306,14 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
     for row in rows:
         url = request.build_absolute_uri(row.contributor.get_absolute_url())
         people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(presenters.share_message(row.contributor, url))})
+    guest_url = request.build_absolute_uri(service.get_guest_url())
     return render(
         request,
         "funerals/family.html",
         {
+            "guest_url": guest_url,
+            "guest_whatsapp": presenters.whatsapp_url(presenters.guest_message(service, guest_url)),
+            "gifts": presenters.outside_gifts(service),
             "service": service,
             "home": service.home,
             "coordinator": coordinator,
@@ -336,3 +340,99 @@ def family_status(request: HttpRequest, token: str) -> HttpResponse:
     response = HttpResponse(status=200)
     response["HX-Refresh"] = "true"
     return response
+
+
+# ---------------------------------------------------------------- people outside the family
+
+
+def _guest_service(token: str) -> FuneralService:
+    service = get_object_or_404(FuneralService.objects.select_related("home"), guest_token=token, is_test=False)
+    return current_jury_service(service)
+
+
+@require_http_methods(["GET", "POST"])
+def guest_page(request: HttpRequest, token: str) -> HttpResponse:
+    """Anyone with the link can cooperate with any amount, no account and no suggestion."""
+    service = _guest_service(token)
+    form = GuestForm(request.POST or None)
+    open_ = service.is_open and service.pending_cents > 0
+    if request.method == "POST" and open_ and form.is_valid():
+        data = form.cleaned_data
+        wants_push = request.POST.get("via") != "otro"
+        if data["amount"] > service.pending_cents:
+            form.add_error(
+                "amount", f"Lo más que puedes poner es {domain.format_mxn(service.pending_cents)}: es lo que falta para cubrir el servicio."
+            )
+        elif wants_push and not data["phone"]:
+            form.add_error("phone", "Escribe tu celular para recibir la solicitud de CoDi, o elige pagar con QR o tarjeta.")
+        elif guest_budget_spent(request) or (wants_push and push_budget_spent(request)):
+            form.add_error(None, "Se registraron muchas cooperaciones desde esta conexión. Inténtalo en una hora.")
+        else:
+            try:
+                guest = services.add_guest(service, data["name"], data["amount"], data["message"])
+            except services.NotAllowed as exc:
+                form.add_error(None, str(exc))
+            else:
+                if wants_push:
+                    try:
+                        services.request_push(guest, "invitado", phone=data["phone"], amount_cents=data["amount"])
+                    except services.DemoService as exc:
+                        messages.info(request, str(exc))
+                    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+                        messages.error(request, str(exc))
+                return redirect(guest.get_absolute_url())
+    return render(
+        request,
+        "funerals/guest.html",
+        {"service": service, "home": service.home, "form": form, "open": open_, "people": presenters.people_who_cooperated(service)},
+    )
+
+
+def _sala_context(service: FuneralService) -> dict:
+    context: dict = {"service": service, "home": service.home, "people": presenters.people_who_cooperated(service)}
+    if not service.is_open or service.pending_cents <= 0:
+        context["covered"] = True
+        return context
+    try:
+        req = services.request_sala_qr(service)
+    except services.DemoService as exc:
+        context["notice"] = str(exc)
+    except (services.NotAllowed, services.PaymentServiceDown) as exc:
+        context["error"] = str(exc)
+    else:
+        context.update(req=req, svg=presenters.qr_svg(req.qr_string, "Código QR de CoDi para cooperar"))
+        if not settings.PEY_LIVE:
+            context["simulated_request"] = req
+    return context
+
+
+@require_GET
+def sala_page(request: HttpRequest, token: str) -> HttpResponse:
+    """The wake-room screen: a CoDi QR where each person types how much, and nothing about amounts."""
+    service = _guest_service(token)
+    maybe_refresh(service)
+    return render(request, "funerals/sala.html", _sala_context(service))
+
+
+@require_GET
+def sala_status(request: HttpRequest, token: str) -> HttpResponse:
+    """Polled by the screen: re-renders the panel so a new QR, the count or "ya está cubierto" show up."""
+    service = _guest_service(token)
+    maybe_refresh(service)
+    return render(request, "funerals/partials/sala_panel.html", _sala_context(service))
+
+
+@require_POST
+def sala_simulate(request: HttpRequest, token: str) -> HttpResponse:
+    """Staging only: someone scans the screen and pays the amount typed here."""
+    if settings.PEY_LIVE:
+        raise Http404
+    service = _guest_service(token)
+    req = get_object_or_404(PaymentRequest, pk=request.POST.get("request", ""), service=service, created_by=services.SALA)
+    try:
+        services.simulate_payment(req, domain.parse_mxn(request.POST.get("amount", "")))
+    except domain.InvalidAmount:
+        messages.error(request, "Escribe un monto en pesos, por ejemplo 500.")
+    except services.NotAllowed as exc:
+        messages.error(request, str(exc))
+    return redirect(service.get_sala_url())

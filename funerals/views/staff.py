@@ -61,7 +61,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     paid = Payment.objects.filter(service=OuterRef("pk")).values("service").annotate(t=Sum("amount_cents")).values("t")
     services_qs = (
         base.filter(status__in=STATUS_FILTERS.get(current, STATUS_FILTERS["activos"]))
-        .annotate(paid=Coalesce(Subquery(paid), 0), people=Count("contributors", distinct=True))
+        .annotate(
+            paid=Coalesce(Subquery(paid), 0), people=Count("contributors", distinct=True, filter=~Q(contributors__role=Contributor.GUEST))
+        )
         .order_by("-created_at")
     )
     counts = {key: base.filter(status__in=statuses).count() for key, statuses in STATUS_FILTERS.items()}
@@ -135,6 +137,7 @@ def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
         people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(message, row.contributor.phone)})
     family_url = request.build_absolute_uri(service.get_family_url())
     coordinator = service.coordinator()
+    gifts = presenters.outside_gifts(service)
     family_text = f"Hola. Este es el enlace para organizar entre todos el pago del servicio de {service.deceased_name}: {family_url}"
     return {
         "service": service,
@@ -143,9 +146,12 @@ def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
         "candles_label": presenters.candles_label(rows),
         "progress": presenters.progress_for(service),
         "family_url": family_url,
+        "guest_url": request.build_absolute_uri(service.get_guest_url()),
+        "outside_gifts": gifts,
+        "outside_total": sum(g.amount_cents for g in gifts),
         "family_whatsapp": presenters.whatsapp_url(family_text, coordinator.phone if coordinator else ""),
         "has_pending": any(r.state == "waiting" for r in rows),
-        "payments": service.payments.select_related("contributor").all()[:50],
+        "payments": service.payments.select_related("contributor", "request").all()[:50],
         "activities": service.activities.all()[:25],
     }
 
@@ -258,7 +264,7 @@ def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
         services.log_activity(service, request.actor, "shares", "Se volvió a dividir en partes iguales.")
         return _back(service)
     amounts: dict[int, int] = {}
-    for contributor in service.contributors.all():
+    for contributor in service.family():
         raw = request.POST.get(f"share_{contributor.pk}", "").strip()
         if not raw or contributor.is_coordinator:
             continue
@@ -483,12 +489,19 @@ def simulate_payment(request: HttpRequest, request_id: int) -> HttpResponse:
     if settings.PEY_LIVE:
         raise Http404
     req = get_object_or_404(PaymentRequest.objects.select_related("service", "contributor"), pk=request_id, service__home=request.home)
+    amount = None
+    if request.POST.get("amount"):
+        try:
+            amount = domain.parse_mxn(request.POST["amount"])
+        except domain.InvalidAmount:
+            messages.error(request, "Escribe un monto en pesos, por ejemplo 500.")
+            return redirect(req.service.get_absolute_url())
     try:
-        payment = services.simulate_payment(req)
+        payment = services.simulate_payment(req, amount)
     except services.NotAllowed as exc:
         messages.error(request, str(exc))
     else:
-        who = req.contributor.name if req.contributor else "la familia"
+        who = req.contributor.name if req.contributor else ("alguien en la sala" if req.created_by == services.SALA else "la familia")
         messages.success(request, f"Pago simulado de {domain.format_mxn(payment.amount_cents)} de {who}.")
     if req.service.is_test:
         return redirect("connection")

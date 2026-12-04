@@ -67,6 +67,18 @@ def push_budget_spent(request: HttpRequest) -> bool:
         return False
 
 
+def guest_budget_spent(request: HttpRequest) -> bool:
+    """Counts one new cooperation from someone outside the family; True once this address went over the hourly limit."""
+    key = f"guest-ip:{client_ip(request)}"
+    if cache.add(key, 1, 60 * 60):
+        return False
+    try:
+        return cache.incr(key) > settings.GUESTS_PER_HOUR_PER_IP
+    except ValueError:  # expired between add() and incr()
+        cache.add(key, 1, 60 * 60)
+        return False
+
+
 def is_htmx(request: HttpRequest) -> bool:
     return request.headers.get("HX-Request") == "true"
 

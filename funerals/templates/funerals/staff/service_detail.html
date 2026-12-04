@@ -60,6 +60,15 @@
       <a class="btn btn--whatsapp btn--block" href="{{ family_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
     </section>
 
+    {% if not service.is_test %}
+    <section class="side-card">
+      <h2>Para quien quiera cooperar</h2>
+      <p class="hint">Amigos y conocidos pueden cooperar con lo que quieran con este enlace o con el QR de la pantalla de la sala. Lo que llegue baja lo sugerido a la familia.</p>
+      <div class="copyline"><input readonly value="{{ guest_url }}" aria-label="Enlace para cooperar"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ guest_url }}">Copiar</button></div>
+      <a class="btn btn--quiet btn--block" href="{{ service.get_sala_url }}" target="_blank" rel="noopener">Abrir pantalla para la sala</a>
+    </section>
+    {% endif %}
+
     {% if simulated_requests %}
     <section class="side-card side-card--simulator">
       <h2>Cobros simulados</h2>
@@ -67,8 +76,13 @@
       <ul class="sim-list">
         {% for r in simulated_requests %}
         <li>
+          {% if r.amount_cents %}
           <span>{{ r.contributor.name|default:"Familia" }}, {{ r.amount_cents|mxn_short }} con {{ r.channel_phrase }}</span>
           <form method="post" action="{% url 'simulate_payment' r.pk %}">{% csrf_token %}<button class="btn btn--small" type="submit">Simular pago</button></form>
+          {% else %}
+          <span>QR de la sala: quien lo escanea escribe el monto</span>
+          <form method="post" action="{% url 'simulate_payment' r.pk %}" class="sim-amount">{% csrf_token %}<input name="amount" inputmode="decimal" value="500" aria-label="Monto simulado"><button class="btn btn--small" type="submit">Simular pago</button></form>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>

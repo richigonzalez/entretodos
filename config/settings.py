@@ -223,6 +223,7 @@ LOGIN_LOCK_SECONDS = 15 * 60
 SIGNUPS_PER_HOUR_PER_IP = 5
 # CoDi requests to any phone typed on a public link, per connection.
 PUSHES_PER_HOUR_PER_IP = 10
+GUESTS_PER_HOUR_PER_IP = 20
 PUSH_WINDOW_SECONDS = 60 * 60
 
 LOGGING = {

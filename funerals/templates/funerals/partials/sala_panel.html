@@ -1,0 +1,32 @@
+{% load entretodos %}
+<section id="sala-panel" class="sala__panel" aria-labelledby="sala-title" aria-live="polite"
+  hx-get="{% url 'sala_status' service.guest_token %}" hx-trigger="every 15s" hx-swap="outerHTML">
+  {% if covered %}
+    <h2 id="sala-title" class="sala__title">Gracias</h2>
+    <p class="sala__lead">Entre todos ya se cubrió el servicio. Gracias por acompañar a la familia.</p>
+  {% else %}
+    <h2 id="sala-title" class="sala__title">Para quien quiera cooperar</h2>
+    {% if notice %}
+      <p class="callout" role="status">{{ notice }}</p>
+    {% elif error %}
+      <p class="field-error" role="alert">{{ error }}</p>
+    {% else %}
+      <figure class="sala__qr">{{ svg|safe }}</figure>
+      <ol class="sala__steps">
+        <li>Abre la app de tu banco y entra a CoDi.</li>
+        <li>Escanea este código.</li>
+        <li>{% if service.payments_only %}Autoriza la cooperación de prueba de {{ req.amount_cents|mxn_short }}.{% else %}Escribe cuánto quieres dar y autoriza.{% endif %}</li>
+      </ol>
+      <p class="sala__note">Llega directo a la cuenta de {{ home.name }} y se descuenta de lo que la familia tiene que pagar.</p>
+      {% if simulated_request %}
+      <form class="simulator" method="post" action="{% url 'sala_simulate' service.guest_token %}">
+        {% csrf_token %}
+        <input type="hidden" name="request" value="{{ simulated_request.pk }}">
+        <p>Este QR es simulado. Escribe cuánto pagaría alguien al escanearlo.</p>
+        <div class="row"><input name="amount" inputmode="decimal" aria-label="Monto simulado" value="{% if service.payments_only %}1{% else %}500{% endif %}"><button class="btn btn--small" type="submit">Simular pago</button></div>
+      </form>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+  {% if people %}<p class="sala__count">{% if people == 1 %}Ya cooperó una persona.{% else %}Ya cooperaron {{ people }} personas.{% endif %} Gracias.</p>{% endif %}
+</section>

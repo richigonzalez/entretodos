@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import quote
 
 import qrcode
@@ -75,7 +76,7 @@ class ContributorRow:
 
 
 def contributor_rows(service: FuneralService) -> list[ContributorRow]:
-    contributors = list(service.contributors.all())
+    contributors = list(service.family())
     paid: dict[int, int] = {}
     for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "amount_cents"):
         paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["amount_cents"]
@@ -124,6 +125,42 @@ def candles_label(rows: list[ContributorRow]) -> str:
     active = [r for r in rows if r.state != "excused"]
     lit = sum(1 for r in active if r.state == "paid")
     return f"{lit} de {len(active)} familiares ya cooperaron"
+
+
+@dataclass(frozen=True)
+class OutsideGift:
+    """A cooperation from someone outside the family: by link (with their name) or at the wake-room screen."""
+
+    name: str
+    amount_cents: int
+    message: str
+    paid_at: datetime
+    at_sala: bool
+
+
+def outside_gifts(service: FuneralService) -> list[OutsideGift]:
+    gifts = []
+    for p in service.payments.select_related("contributor", "request").order_by("-paid_at"):
+        c = p.contributor
+        if c is not None and c.is_guest:
+            gifts.append(OutsideGift(c.name or "Sin nombre", p.amount_cents, c.message, p.paid_at, at_sala=False))
+        elif c is None and p.request is not None and p.request.created_by == "sala":
+            gifts.append(OutsideGift("En la sala de velación", p.amount_cents, "", p.paid_at, at_sala=True))
+    return gifts
+
+
+def people_who_cooperated(service: FuneralService) -> int:
+    """Relatives and others who gave something; each payment at the wake-room screen counts as one person."""
+    named = service.payments.filter(contributor__isnull=False).values("contributor").distinct().count()
+    at_sala = service.payments.filter(contributor__isnull=True, request__created_by="sala").count()
+    return named + at_sala
+
+
+def guest_message(service: FuneralService, url: str) -> str:
+    return (
+        f"Si quieres acompañar a la familia de {service.deceased_name} con una cooperación para el servicio, "
+        f"puedes hacerlo aquí desde la app de tu banco, con lo que quieras: {url}"
+    )
 
 
 def share_message(contributor: Contributor, url: str) -> str:

@@ -50,6 +50,30 @@
   {% endif %}
 </section>
 
+<section class="sheet" aria-labelledby="outside-title">
+  <h2 id="outside-title" class="sheet__title">Para quien quiera cooperar</h2>
+  <p class="muted">En el velorio, amigos y conocidos suelen ofrecer ayuda. Comparte este enlace o pon la pantalla de la sala: cada quien escribe cuánto quiere dar, y lo que llegue baja lo sugerido a quienes todavía no cooperan.</p>
+  {% if service.is_open and progress.pending_cents %}
+  <div class="copyline"><input readonly value="{{ guest_url }}" aria-label="Enlace para cooperar"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ guest_url }}">Copiar</button></div>
+  <div class="button-row">
+    <a class="btn btn--small btn--whatsapp" href="{{ guest_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <a class="btn btn--small btn--quiet" href="{{ service.get_sala_url }}" target="_blank" rel="noopener">Abrir pantalla para la sala</a>
+  </div>
+  {% endif %}
+  {% if gifts %}
+  <h3 class="gifts__title">Ya cooperaron {{ gifts|length }}{% if gifts|length == 1 %} persona{% else %} personas{% endif %} que no son de la familia</h3>
+  <ul class="gifts">
+    {% for g in gifts %}
+    <li class="gift">
+      <span class="gift__who">{{ g.name }}</span>
+      <span class="gift__amount num">{{ g.amount_cents|mxn_short }}</span>
+      {% if g.message %}<p class="gift__words">«{{ g.message }}»</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
 {% if activities %}
 <section class="timeline" aria-labelledby="timeline-title">
   <h2 id="timeline-title">Movimientos</h2>

@@ -5,7 +5,7 @@
   <div class="field field--amount">
     <label for="id_amount">¿Con cuánto quieres cooperar?</label>
     <div class="money"><span class="money__sign" aria-hidden="true">$</span>{{ push_form.amount }}</div>
-    <p class="hint" id="amount-hint">{% if pending_cents %}Puedes poner más o menos{% else %}Pon lo que quieras{% endif %}, hasta {{ room_cents|mxn_short }}: es lo que falta para cubrir el servicio.</p>
+    <p class="hint" id="amount-hint">{% if contributor.is_guest %}Puedes cambiar la cantidad si quieres.{% else %}{% if pending_cents %}Puedes poner más o menos{% else %}Pon lo que quieras{% endif %}, hasta {{ room_cents|mxn_short }}: es lo que falta para cubrir el servicio.{% endif %}</p>
   </div>
   {% if contributor.phone_last4 and not service.payments_only %}
     <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>

@@ -167,6 +167,25 @@ class PushForm(forms.Form):
         self.fields["amount"].widget.attrs.update({"placeholder": "", "aria-describedby": "amount-hint"})
 
 
+class GuestForm(forms.Form):
+    """Someone outside the family: they choose the amount; name and words are optional."""
+
+    amount = MoneyField(label="¿Con cuánto quieres cooperar?")
+    name = forms.CharField(label="Tu nombre", max_length=120, required=False)
+    message = forms.CharField(
+        label="Unas palabras para la familia",
+        max_length=280,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "maxlength": 280}),
+    )
+    phone = PhoneField(label="Tu celular", required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["amount"].widget.attrs.update({"placeholder": "", "aria-describedby": "amount-hint"})
+        self.fields["name"].widget.attrs.update({"autocomplete": "name"})
+
+
 class FamilyAccessForm(forms.Form):
     last4 = forms.CharField(
         label="Últimos 4 dígitos de tu celular",
@@ -188,7 +207,7 @@ class ManualPaymentForm(forms.Form):
 
     def __init__(self, *args: Any, service: FuneralService, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["contributor"].queryset = service.contributors.all()
+        self.fields["contributor"].queryset = service.family()
 
 
 class HomeSettingsForm(forms.ModelForm):
