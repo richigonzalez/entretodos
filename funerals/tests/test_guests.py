@@ -304,3 +304,29 @@ def test_migration_recomputes_suggestions_left_by_the_old_model(service, staff_u
         "Jorge Treviño": 1_000_000,
         "Marta Garza": 750_000,
     }
+
+
+def test_migration_adds_guests_to_the_production_demo_once(db):
+    import importlib
+
+    from django.apps import apps
+
+    call_command("seed_demo")
+    demo = FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)
+    # Production's demo was seeded before this feature: no guests, no screen payments.
+    demo.payments.filter(contributor__role=Contributor.GUEST).delete()
+    demo.payments.filter(contributor__isnull=True).delete()
+    demo.contributors.filter(role=Contributor.GUEST).delete()
+    for c in demo.family():
+        c.share_cents = 525_000 if not c.excused and not c.payments.exists() else c.share_cents
+        c.save(update_fields=["share_cents"])
+
+    add_guests = importlib.import_module("funerals.migrations.0011_demo_guests").add_guests
+    add_guests(apps, None)
+    add_guests(apps, None)  # idempotent
+
+    gifts = presenters.outside_gifts(demo)
+    assert len(gifts) == 4 and sum(g.amount_cents for g in gifts) == 450_000
+    assert presenters.outside_people(gifts, demo) == 4
+    assert by_name(demo, "Jorge Treviño").share_cents == 462_500, "outside money lowered what is suggested to Jorge"
+    assert demo.status == FuneralService.CONFIRMED
