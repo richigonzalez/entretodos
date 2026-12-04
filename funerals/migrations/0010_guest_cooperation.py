@@ -29,6 +29,10 @@ def fill_guest_tokens(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    # Postgres refuses to ALTER a table with pending trigger events, which the data step leaves
+    # inside a single transaction (staging failed with exactly that). Each step commits on its own.
+    atomic = False
+
     dependencies = [
         ("funerals", "0009_settle_by_and_overflow"),
     ]
