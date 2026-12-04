@@ -1,0 +1,31 @@
+{% load entretodos %}
+{# One form for every way to pay. The amount is a suggestion the person can change. #}
+<form class="pay-form" id="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
+  {% csrf_token %}
+  <div class="field field--amount">
+    <label for="id_amount">¿Con cuánto quieres cooperar?</label>
+    <div class="money"><span class="money__sign" aria-hidden="true">$</span>{{ push_form.amount }}</div>
+    <p class="hint" id="amount-hint">{% if pending_cents %}Puedes poner más o menos{% else %}Pon lo que quieras{% endif %}, hasta {{ room_cents|mxn_short }}: es lo que falta para cubrir el servicio.</p>
+  </div>
+  {% if contributor.phone_last4 and not service.payments_only %}
+    <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
+    <p class="hint">Llegará al celular {{ contributor.phone_masked }}. <button type="button" class="linklike" data-reveal="phone-change" aria-expanded="false" aria-controls="phone-change">Usar otro número</button></p>
+    <div id="phone-change" class="field" hidden>
+      <label for="id_phone">Otro celular</label>
+      {{ push_form.phone }}
+    </div>
+  {% else %}
+    <div class="field">
+      <label for="id_phone">Tu celular</label>
+      {{ push_form.phone }}
+      <p class="hint">Te llegará una solicitud de CoDi en la app de tu banco para que la autorices.</p>
+    </div>
+    <button class="btn btn--primary btn--block btn--large" type="submit">Pagar desde mi app del banco</button>
+  {% endif %}
+</form>
+
+<div class="pay-alt">
+  <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
+  {% if home.allow_card and not service.payments_only %}<button class="btn btn--quiet" type="submit" form="pay-form" formaction="{% url 'contributor_card' contributor.token %}">Pagar con tarjeta</button>{% endif %}
+</div>
+<div id="qr-slot" class="qr-slot" aria-live="polite"></div>

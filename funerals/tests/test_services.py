@@ -167,11 +167,26 @@ def test_push_cooldown_and_daily_limit(service, pey):
     assert len(pey.calls_to("POST", "/codi/pn")) == 3
 
 
-def test_push_rejected_when_already_paid(service, pey, staff_user):
+def test_after_giving_anything_a_new_charge_needs_an_amount(service, pey, staff_user):
     jorge = by_name(service, "Jorge Treviño")
-    services.record_manual_payment(service, jorge, jorge.share_cents, "cash", "", staff_user)
-    with pytest.raises(services.NotAllowed, match="cubrió"):
+    services.record_manual_payment(service, jorge, 300_000, "cash", "", staff_user)
+    jorge.refresh_from_db()
+    assert jorge.pending_cents == 0, "whoever gave something is not suggested the rest"
+    with pytest.raises(services.NotAllowed, match="cuánto"):
         services.request_push(jorge, "Andrea")
+    req = services.request_push(jorge, "Andrea", amount_cents=50_000)
+    assert req.amount_cents == 50_000
+
+
+def test_nobody_can_pay_more_than_what_is_missing(service, pey, staff_user):
+    jorge = by_name(service, "Jorge Treviño")
+    services.record_manual_payment(service, by_name(service, "Laura Treviño"), 2_500_000, "transfer", "", staff_user)
+    with pytest.raises(services.NotAllowed, match=r"\$5,000\.00"):
+        services.request_push(jorge, "Andrea", amount_cents=600_000)
+    assert services.request_push(jorge, "Andrea", amount_cents=500_000).amount_cents == 500_000
+    services.record_manual_payment(service, by_name(service, "Marta Garza"), 500_000, "cash", "", staff_user)
+    with pytest.raises(services.NotAllowed, match="cubierto"):
+        services.request_qr(service, "aportante", contributor=jorge, amount_cents=100)
 
 
 def test_push_pey_error_marks_request_failed(service, pey):
@@ -327,12 +342,23 @@ def test_test_email_goes_to_staff_and_reports_problems(home, settings, monkeypat
         services.send_test_email(home)
 
 
-def test_overpayment_records_excess(service, pey):
+def test_giving_more_than_suggested_lowers_what_is_suggested_to_the_rest(service, pey):
     jorge = by_name(service, "Jorge Treviño")
-    req = services.request_qr(service, "aportante", contributor=jorge)
+    req = services.request_qr(service, "aportante", contributor=jorge, amount_cents=1_200_000)
     payment = services.record_payment(service.home, event_for(req, 1_200_000))
-    assert (payment.applied_to_share_cents, payment.excess_cents) == (1_000_000, 200_000)
-    assert "de más" in Activity.objects.filter(action="payment").first().message
+    assert (payment.applied_to_share_cents, payment.excess_cents) == (1_200_000, 0)
+    shares = {c.name: c.share_cents for c in service.contributors.all()}
+    assert shares == {"Laura Treviño": 900_000, "Jorge Treviño": 1_000_000, "Marta Garza": 900_000}
+    assert "Jorge Treviño cooperó con $12,000.00." in Activity.objects.filter(action="payment").first().message
+
+
+def test_money_above_the_total_is_flagged_to_return(service, pey):
+    req = services.request_qr(service, "aportante", contributor=by_name(service, "Jorge Treviño"))
+    payment = services.record_payment(service.home, event_for(req, 3_200_000))
+    assert (payment.applied_to_share_cents, payment.excess_cents) == (3_000_000, 200_000)
+    assert "rebasan el total" in Activity.objects.filter(action="payment").first().message
+    service.refresh_from_db()
+    assert service.status == FuneralService.SETTLED
 
 
 def test_payment_matched_by_pey_reference_without_metadata(service, pey):
@@ -367,7 +393,7 @@ def test_manual_payment_validates_amount(service, staff_user):
     with pytest.raises(services.NotAllowed):
         services.record_manual_payment(service, None, 0, "cash", "", staff_user)
     payment = services.record_manual_payment(service, None, 5_000, "cash", "Caja", staff_user)
-    assert payment.applied_to_share_cents == 0
+    assert payment.applied_to_share_cents == 5_000, "money nobody claimed still counts toward the total"
     assert payment.source == Payment.MANUAL
 
 
@@ -484,8 +510,8 @@ def test_activity_messages_read_naturally(service, staff_user):
     services.set_excused(marta, False, "Andrea")
     services.record_manual_payment(service, by_name(service, "Laura Treviño"), 100_000, "cash", "", staff_user)
     messages = list(service.activities.order_by("pk").values_list("message", flat=True))
-    assert "Marta Garza queda sin parte asignada." in messages
-    assert "Marta Garza vuelve a tener parte asignada." in messages
+    assert "A Marta Garza ya no se le sugiere un monto." in messages
+    assert "A Marta Garza se le vuelve a sugerir un monto." in messages
     assert "Pago en mostrador de Laura Treviño: $1,000.00 en efectivo." in messages
 
 

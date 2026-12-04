@@ -208,7 +208,7 @@ def test_notice(home: FuneralHome) -> Email:
                 "con lo que se ha reunido y quién falta por pagar."
             ),
             candle_states=["lit", "lit", "kindling", "waiting", "unlit"],
-            candles_label="Cada vela es un familiar: se enciende cuando paga su parte",
+            candles_label="Cada vela es un familiar: se enciende cuando coopera",
             home=home,
             cta_label="Ir al panel",
             cta_url=absolute(reverse("dashboard")),

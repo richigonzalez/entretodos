@@ -136,6 +136,7 @@ class FuneralService(models.Model):
     total_cents = models.BigIntegerField(default=0)
     deposit_required_cents = models.BigIntegerField(default=0)
     payment_deadline_at = models.DateTimeField("fecha límite del anticipo", null=True, blank=True)
+    settle_by_at = models.DateTimeField("liquidar antes de", null=True, blank=True)
     split_mode = models.CharField(max_length=10, choices=SPLITS, default=SPLIT_EQUAL)
     status = models.CharField(max_length=12, choices=STATUSES, default=DRAFT)
     confirmed_at = models.DateTimeField(null=True, blank=True)
@@ -166,6 +167,11 @@ class FuneralService(models.Model):
     @property
     def is_open(self) -> bool:
         return self.status in (self.DRAFT, self.COLLECTING, self.CONFIRMED)
+
+    @property
+    def counted_cents(self) -> int:
+        """What counts toward the total: payments minus anything that went over it."""
+        return self.payments.aggregate(t=Sum("applied_to_share_cents"))["t"] or 0
 
     @property
     def pending_cents(self) -> int:
@@ -202,7 +208,7 @@ class Contributor(models.Model):
     phone_last4 = models.CharField(max_length=4, blank=True, default="")
     email = models.EmailField(blank=True)
     role = models.CharField(max_length=12, choices=ROLES, default=CONTRIBUTOR)
-    share_cents = models.BigIntegerField(default=0)
+    share_cents = models.BigIntegerField(default=0)  # suggested amount ("lo sugerido"), not a debt
     custom_share_cents = models.BigIntegerField(null=True, blank=True)
     excused = models.BooleanField(default=False)
     token = models.CharField(max_length=64, unique=True, default=new_token)
@@ -232,7 +238,8 @@ class Contributor(models.Model):
 
     @property
     def paid_cents(self) -> int:
-        return self.payments.aggregate(t=Sum("applied_to_share_cents"))["t"] or 0
+        """Everything this person gave, including any part that went over the service total."""
+        return self.payments.aggregate(t=Sum("amount_cents"))["t"] or 0
 
     @property
     def is_coordinator(self) -> bool:
@@ -240,7 +247,8 @@ class Contributor(models.Model):
 
     @property
     def pending_cents(self) -> int:
-        return max(0, self.share_cents - self.paid_cents)
+        """What is still suggested to this person: nothing once they gave any amount."""
+        return 0 if self.paid_cents > 0 else max(0, self.share_cents)
 
 
 class PaymentRequest(models.Model):
@@ -306,6 +314,7 @@ class Payment(models.Model):
     pey_transaction_id = models.CharField(max_length=40, null=True, blank=True)  # noqa: DJ001
     amount_cents = models.BigIntegerField()
     fee_cents = models.BigIntegerField(default=0)
+    # The part that counts toward the service total, and anything above it (to return or credit).
     applied_to_share_cents = models.BigIntegerField(default=0)
     excess_cents = models.BigIntegerField(default=0)
     paid_at = models.DateTimeField(default=timezone.now)

@@ -29,15 +29,16 @@
     </div>
     {% if not packages %}<p class="hint">Puedes guardar tus paquetes con precio en <a href="{% url 'settings' %}">Ajustes</a> para no capturarlos cada vez.</p>{% endif %}
     {% include "funerals/partials/field.html" with field=form.extra_lines %}
-    <div class="row">
+    <div class="row row--3">
       {% include "funerals/partials/field.html" with field=form.deposit_pct %}
       {% include "funerals/partials/field.html" with field=form.payment_deadline_at %}
+      {% include "funerals/partials/field.html" with field=form.settle_by_at %}
     </div>
   </fieldset>
 
   <fieldset>
     <legend>La persona que coordina en la familia</legend>
-    <p class="hint">Recibe un enlace para ver el avance y mandarle a cada familiar su parte. Si después ajustas los montos a mano, esta persona cubre la diferencia.</p>
+    <p class="hint">Recibe un enlace para ver el avance y reenviarle a cada familiar el suyo. A cada quien se le sugiere un monto y puede poner más o menos; si después ajustas lo sugerido a mano, a esta persona se le sugiere la diferencia.</p>
     <div class="row row--3">
       {% include "funerals/partials/field.html" with field=form.coordinator_name %}
       {% include "funerals/partials/field.html" with field=form.coordinator_relationship %}

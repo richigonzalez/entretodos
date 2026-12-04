@@ -11,20 +11,20 @@
 
 <section class="sheet" aria-labelledby="share-title">
   <h2 id="share-title" class="sheet__title">Manda a cada familiar su enlace</h2>
-  <p class="muted">Cada quien ve solo su parte y paga desde la app de su banco. Cuando alguien paga, su veladora se enciende.</p>
+  <p class="muted">Cada quien ve lo sugerido para sí y coopera con lo que pueda desde la app de su banco. Cuando alguien coopera, su veladora se enciende.</p>
   <ul class="people">
     {% for p in people %}{% with row=p.row c=p.row.contributor %}
     <li class="person person--{{ row.state }}">
       {% include "funerals/partials/veladora.html" with state=row.candle size="mini" %}
       <div class="person__who">
         <span class="person__name">{{ c.name }}{% if c.is_coordinator %} <span class="muted">(tú)</span>{% endif %}</span>
-        <span class="person__meta">{% if c.relationship %}{{ c.relationship }}, {% endif %}{% if row.state == "excused" %}sin parte asignada{% else %}{{ c.share_cents|mxn_short }}{% endif %}</span>
+        <span class="person__meta">{% if c.relationship %}{{ c.relationship }}, {% endif %}{% if row.paid_cents %}cooperó con {{ row.paid_cents|mxn_short }}{% elif row.state == "excused" %}sin monto sugerido{% else %}sugerido {{ c.share_cents|mxn_short }}{% endif %}</span>
       </div>
       <span class="chip chip--{{ row.state }}">{{ row.state_label }}</span>
       {% if row.state != "paid" and row.state != "excused" and service.is_open %}
       <div class="person__actions">
         {% if c.is_coordinator %}
-          <a class="btn btn--small btn--primary" href="{{ c.get_absolute_url }}">Pagar mi parte</a>
+          <a class="btn btn--small btn--primary" href="{{ c.get_absolute_url }}">Cooperar</a>
         {% else %}
           <a class="btn btn--small btn--whatsapp" href="{{ p.whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
           <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
@@ -43,7 +43,7 @@
       {% include "funerals/partials/field.html" with field=add_form.name %}
       {% include "funerals/partials/field.html" with field=add_form.relationship %}
       {% include "funerals/partials/field.html" with field=add_form.phone %}
-      <p class="hint">Al agregar a alguien, las partes de quienes no han pagado se vuelven a dividir.</p>
+      <p class="hint">Al agregar a alguien, lo sugerido a quienes todavía no cooperan se vuelve a calcular.</p>
       <button class="btn btn--primary" type="submit">Agregar familiar</button>
     </form>
   </details>
