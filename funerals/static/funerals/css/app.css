@@ -281,7 +281,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
 
 .esquela { padding: 2.75rem 0 2rem; }
 .esquela__intro { color: var(--cera-soft); margin-bottom: 0.4rem; }
-.esquela__nombre { font-family: var(--display); font-weight: 300; font-size: clamp(2.6rem, 11.5vw, 4.4rem); line-height: 0.98; letter-spacing: -0.035em; color: var(--cera); margin: 0 0 1rem; max-width: 12ch; }
+.esquela__nombre { font-family: var(--display); font-weight: 300; font-size: clamp(2.4rem, 10vw, 4.4rem); line-height: 0.98; letter-spacing: -0.035em; color: var(--cera); margin: 0 0 1rem; max-width: 17ch; text-wrap: balance; } /* "Rosa María Garza / de Treviño", never a surname alone */
 .esquela__velacion { color: var(--cera-soft); margin: 0; }
 .esquela__nota { margin: 1.25rem 0 0; padding-left: 1rem; border-left: 2px solid var(--flama); color: var(--cera); max-width: 34ch; }
 .esquela--compact { padding: 2rem 0 1.25rem; }
