@@ -21,12 +21,12 @@
       <summary>Ajustar lo sugerido a cada quien</summary>
       <form method="post" action="{% url 'custom_shares' service.pk %}" class="stack">
         {% csrf_token %}
-        <p class="hint">Escribe cuánto se le sugiere a cada familiar. A quien coordina se le sugiere lo que falte para llegar a {{ service.total_cents|mxn_short }}. Es una sugerencia: cada quien puede poner más o menos.</p>
+        <p class="hint">Escribe cuánto se le sugiere a cada familiar antes de descontar lo que ya llegó. A quien coordina se le sugiere lo que falte para llegar a {{ service.total_cents|mxn_short }}. Es una sugerencia: cada quien puede poner más o menos.</p>
         <div class="share-grid">
           {% for p in people %}{% with c=p.row.contributor %}{% if not c.is_coordinator and not c.excused %}
           <div class="field">
             <label for="share_{{ c.pk }}">{{ c.name }}</label>
-            <input id="share_{{ c.pk }}" name="share_{{ c.pk }}" inputmode="decimal" value="{{ c.share_cents|mxn|cut:'$'|cut:',' }}">
+            <input id="share_{{ c.pk }}" name="share_{{ c.pk }}" inputmode="decimal" value="{{ p.base|mxn|cut:'$'|cut:',' }}">
           </div>
           {% endif %}{% endwith %}{% endfor %}
         </div>

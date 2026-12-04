@@ -160,7 +160,7 @@ def test_contributor_simulates_a_qr_payment_from_their_page(db, staging, client,
 
 def test_simulated_card_payment_returns_to_the_page(db, staging, client, service):
     jorge = service.contributors.get(name="Jorge Treviño")
-    response = client.post(reverse("contributor_card", args=[jorge.token]))
+    response = client.get(reverse("contributor_card", args=[jorge.token]))
     assert response.url.endswith(jorge.get_absolute_url())
     response = client.post(reverse("contributor_simulate", args=[jorge.token]))
     assert Payment.objects.get(contributor=jorge).method == "card"

@@ -345,7 +345,7 @@ def test_contributor_qr_fragment(client, service, pey):
 
 
 def test_contributor_card_redirects_to_pey(client, service, pey):
-    response = client.post(reverse("contributor_card", args=[contributor(service).token]), {"amount": "7,500"})
+    response = client.get(reverse("contributor_card", args=[contributor(service).token]), {"monto": "7,500"})
     assert response.status_code == 302
     assert response.url.startswith("https://pay.pey.test/")
     body = pey.calls_to("POST", "/payment-link/create")[0]
@@ -417,15 +417,19 @@ def test_covered_service_thanks_whoever_arrives_late(client, service, staff_user
 
 
 def test_settle_by_date_is_shown_once_confirmed(client, service, staff_user):
-    from datetime import datetime
 
     from django.utils import timezone
+    from django.utils.formats import date_format
 
-    service.settle_by_at = timezone.make_aware(datetime(2026, 12, 6, 10, 0))
+    when = timezone.localtime(timezone.now() + timezone.timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    service.settle_by_at = when
     service.save(update_fields=["settle_by_at"])
     services.record_manual_payment(service, contributor(service, "Laura Treviño"), 1_000_000, "transfer", "", staff_user)
     body = client.get(contributor(service).get_absolute_url()).content.decode()
-    assert "para liquidar antes del 6 de diciembre, 10:00" in body
+    assert f"para liquidar antes del {date_format(when, 'j \\d\\e F')}, 10:00".lower() in body.lower()
+    service.settle_by_at = timezone.now() - timezone.timedelta(hours=1)
+    service.save(update_fields=["settle_by_at"])
+    assert "para liquidar antes del" not in client.get(contributor(service).get_absolute_url()).content.decode(), "a past date is not shown"
 
 
 # ---------------------------------------------------------------- family page
@@ -536,7 +540,7 @@ def test_demo_contributor_page_explains_and_never_calls_pey(client, demo_service
     assert "Esto es una demostración" in pushed and "notice--info" in pushed
     qr = client.post(reverse("contributor_qr", args=[person.token])).content.decode()
     assert "Esto es una demostración" in qr and "callout" in qr
-    card = client.post(reverse("contributor_card", args=[person.token]), follow=True).content.decode()
+    card = client.get(reverse("contributor_card", args=[person.token]), follow=True).content.decode()
     assert "Esto es una demostración" in card
     assert pey.calls == []
     assert not PaymentRequest.objects.filter(service=demo_service).exists()
@@ -622,7 +626,7 @@ def test_jury_links_always_ask_for_the_number_and_offer_only_codi(client, servic
     page = client.get(jorge.get_absolute_url()).content.decode()
     assert "Tu celular" in page and "Llegará al celular" not in page
     assert "Pagar con tarjeta" not in page
-    response = client.post(reverse("contributor_card", args=[jorge.token]), follow=True)
+    response = client.get(reverse("contributor_card", args=[jorge.token]), follow=True)
     assert "solo acepta pagos con CoDi" in response.content.decode()
     assert not pey.calls_to("POST", "/payment-link/create")
 

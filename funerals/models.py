@@ -171,6 +171,11 @@ class FuneralService(models.Model):
         return self.status in (self.DRAFT, self.COLLECTING, self.CONFIRMED)
 
     @property
+    def settle_by_ahead(self):
+        """ "Liquidar antes de", only while it is still ahead: a past date is no longer a useful hint."""
+        return self.settle_by_at if self.settle_by_at and self.settle_by_at > timezone.now() else None
+
+    @property
     def counted_cents(self) -> int:
         """What counts toward the total: payments minus anything that went over it."""
         return self.payments.aggregate(t=Sum("applied_to_share_cents"))["t"] or 0

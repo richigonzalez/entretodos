@@ -6,7 +6,7 @@
 <meta property="og:description" content="{{ home.name }}. Coopera con lo que puedas desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
-{% include "funerals/partials/esquela.html" %}
+{% include "funerals/partials/esquela.html" with public=contributor.is_guest %}
 
 {% if not contributor.is_guest %}{# someone outside the family never sees the family's amounts #}
 <section class="altar" aria-label="Avance de la familia">

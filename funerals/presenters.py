@@ -121,6 +121,13 @@ def candles(
     return out
 
 
+def unsuggested_cents(service: FuneralService, rows: list[ContributorRow]) -> int:
+    """What is missing but suggested to nobody: someone gave less, and shortfalls are never pushed onto others."""
+    if not service.is_open:
+        return 0
+    return max(0, service.pending_cents - sum(r.pending_cents for r in rows))
+
+
 def candles_label(rows: list[ContributorRow]) -> str:
     active = [r for r in rows if r.state != "excused"]
     lit = sum(1 for r in active if r.state == "paid")
@@ -143,10 +150,18 @@ def outside_gifts(service: FuneralService) -> list[OutsideGift]:
     for p in service.payments.select_related("contributor", "request").order_by("-paid_at"):
         c = p.contributor
         if c is not None and c.is_guest:
-            gifts.append(OutsideGift(c.name or "Sin nombre", p.amount_cents, c.message, p.paid_at, at_sala=False))
+            gifts.append(
+                OutsideGift(c.name or "Alguien que prefirió no dar su nombre", p.amount_cents, c.message, p.paid_at, at_sala=False)
+            )
         elif c is None and p.request is not None and p.request.created_by == "sala":
             gifts.append(OutsideGift("En la sala de velación", p.amount_cents, "", p.paid_at, at_sala=True))
     return gifts
+
+
+def outside_people(gifts: list[OutsideGift], service: FuneralService) -> int:
+    """How many people outside the family cooperated: a guest who paid twice counts once."""
+    named = service.payments.filter(contributor__role=Contributor.GUEST).values("contributor").distinct().count()
+    return named + sum(1 for g in gifts if g.at_sala)
 
 
 def people_who_cooperated(service: FuneralService) -> int:

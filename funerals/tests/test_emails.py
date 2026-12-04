@@ -28,7 +28,7 @@ def test_confirmed_notice_shows_progress_and_who_is_missing(service, staff_user,
     assert "Anticipo $9,000" in email.html
     assert email.html.count("/email/vela-lit") == 1
     assert email.html.count("/email/vela-unlit") == 2
-    assert "Falta que paguen" in email.html and "Laura Treviño" in email.html and "Jorge Treviño" not in email.html
+    assert "Todavía no cooperan" in email.html and "Laura Treviño" in email.html and "Jorge Treviño" not in email.html
     assert f'href="https://app.example.com{service.get_absolute_url()}"' in email.html
     assert "https://app.example.com/static/" in email.html
     assert "1 de 3 familiares ya cooperaron" in email.text
@@ -74,3 +74,14 @@ def test_test_notice_and_message_parts(home):
     assert sent.body == email.text
     assert sent.alternatives[0][1] == "text/html"
     assert "Los avisos por correo ya funcionan" in sent.alternatives[0][0]
+
+
+def test_settled_notice_counts_people_outside_the_family(service, staff_user):
+    pay(service, staff_user, "Laura Treviño")
+    guest = services.add_guest(service, "Patricia Ríos", 2_000_000)
+    services.record_manual_payment(service, guest, 2_000_000, "cash", "", staff_user)
+    service.refresh_from_db()
+    email = emails.service_notice(service, FuneralService.SETTLED)
+    assert "reunidos entre 2 personas" in email.html
+    assert "Patricia Ríos (no es de la familia)" in email.html
+    assert "quienes la acompañaron" in email.html

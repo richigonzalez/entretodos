@@ -223,7 +223,11 @@ LOGIN_LOCK_SECONDS = 15 * 60
 SIGNUPS_PER_HOUR_PER_IP = 5
 # CoDi requests to any phone typed on a public link, per connection.
 PUSHES_PER_HOUR_PER_IP = 10
-GUESTS_PER_HOUR_PER_IP = 20
+# People outside the family (cooperation link): many share the chapel's wifi or a carrier address.
+GUESTS_PER_HOUR_PER_IP = 40
+GUESTS_PER_HOUR_PER_SERVICE = 150
+GUEST_PUSHES_PER_HOUR_PER_IP = 40
+GUEST_PUSHES_PER_PHONE_PER_DAY = 3
 PUSH_WINDOW_SECONDS = 60 * 60
 
 LOGGING = {

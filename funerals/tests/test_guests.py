@@ -63,14 +63,15 @@ def test_guest_can_choose_qr_or_card_and_keeps_the_amount(client, service, pey):
     body = response.content.decode()
     assert "Elige cómo pagar" in body
     assert 'value="800"' in body
-    assert "Mostrar código QR" in body
+    assert 'hx-trigger="load"' in body and "Actualizar el código QR" in body, "the QR comes first for whoever chose it"
     assert not pey.calls
 
 
 def test_guest_form_errors(client, service, pey):
     url = reverse("guest_page", args=[service.guest_token])
     too_much = client.post(url, {"amount": "40,000", "phone": "5511112222", "via": "celular"}).content.decode()
-    assert "Lo más que puedes poner es $30,000.00" in too_much
+    assert "más de lo que le falta a la familia" in too_much
+    assert "$30,000" not in too_much, "an outsider never learns the family's balance, not even from an error"
     no_phone = client.post(url, {"amount": "500", "via": "celular"}).content.decode()
     assert "Escribe tu celular" in no_phone
     assert not service.contributors.filter(role=Contributor.GUEST).exists()
@@ -122,7 +123,7 @@ def test_sala_shows_an_open_amount_qr_that_many_people_can_pay(client, service, 
     service.save(update_fields=["settle_by_at"])
     body = client.get(service.get_sala_url()).content.decode()
     assert 'class="qr-svg"' in body
-    assert "Escribe cuánto quieres dar" in body
+    assert "Escribe con cuánto quieres cooperar y autoriza" in body
     assert "reunidos" not in body and "$" not in body.split("<main", 1)[1], "the screen shows no amounts"
     created = pey.calls_to("POST", "/codi/qr")
     assert created[0]["amount"] == 0
@@ -187,3 +188,119 @@ def test_migration_gives_the_demo_its_fixed_public_links(db):
     assert token_for(FuneralService.objects.get(family_token=seed_demo.DEMO_FAMILY_TOKEN)) == "demo"
     regular = FuneralService(family_token="jurado")  # a real service never gets a fixed public link
     assert token_for(regular) not in ("jurado", "demo")
+
+
+# ---------------------------------------------------------------- review fixes
+
+
+def test_old_jury_rounds_reached_through_kept_links_are_never_renewed(client, pey, monkeypatch, staff_user):
+    monkeypatch.setenv("DEMO_PASSWORD", "x" * 16)
+    call_command("seed_demo")
+    jury = FuneralService.objects.get(guest_token=seed_demo.JURY_GUEST_TOKEN)
+    guest = services.add_guest(jury, "Juez", jury.total_cents)
+    services.record_manual_payment(jury, guest, jury.total_cents, "cash", "", staff_user)
+    FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(hours=1))
+    client.get(reverse("guest_page", args=[seed_demo.JURY_GUEST_TOKEN]))  # opens round 2
+    rounds = FuneralService.objects.filter(payments_only=True).count()
+    for _ in range(4):
+        client.get(guest.get_absolute_url())
+        client.get(reverse("contributor_status", args=[guest.token]), {"v": "x"})
+    assert FuneralService.objects.filter(payments_only=True).count() == rounds, "a guest's receipt link must not open rounds"
+
+
+def test_one_phone_gets_at_most_three_charges_from_cooperation_links(client, service, pey, settings):
+    settings.GUESTS_PER_HOUR_PER_IP = 1000
+    url = reverse("guest_page", args=[service.guest_token])
+    for _ in range(5):
+        client.post(url, {"amount": "100", "phone": "5511112222", "via": "celular"})
+    assert len(pey.calls_to("POST", "/codi/pn")) == 3
+    blocked = client.post(url, {"amount": "100", "phone": "55 1111 2222", "via": "celular"}).content.decode()
+    assert "ya le enviamos varias solicitudes" in blocked
+
+
+def test_a_busy_wake_on_one_network_falls_back_to_the_qr(client, service, pey, settings):
+    settings.GUEST_PUSHES_PER_HOUR_PER_IP = 2
+    url = reverse("guest_page", args=[service.guest_token])
+    for n in range(3):
+        response = client.post(url, {"amount": "100", "phone": f"551111222{n}", "via": "celular"}, follow=True)
+    assert len(pey.calls_to("POST", "/codi/pn")) == 2
+    assert "Paga con el código QR" in response.content.decode()
+    assert 'hx-trigger="load"' in response.content.decode()
+
+
+def test_near_the_end_the_screen_switches_to_the_capped_link(client, service, pey, staff_user):
+    client.get(service.get_sala_url())
+    assert pey.calls_to("POST", "/codi/qr")
+    services.record_manual_payment(service, by_name(service, "Laura Treviño"), 2_850_000, "transfer", "", staff_user)
+    body = client.get(service.get_sala_url()).content.decode()
+    assert "con la cámara de tu celular" in body
+    assert not PaymentRequest.objects.filter(created_by=services.SALA, status=PaymentRequest.PENDING).exists()
+    assert len(pey.calls_to("POST", "/codi/qr")) == 1
+
+
+def test_screen_never_offers_an_open_qr_past_liquidar_antes_de(client, service, pey):
+    service.settle_by_at = timezone.now() + timedelta(minutes=5)
+    service.save(update_fields=["settle_by_at"])
+    body = client.get(service.get_sala_url()).content.decode()
+    assert "con la cámara de tu celular" in body
+    assert not pey.calls_to("POST", "/codi/qr")
+
+
+def test_settling_closes_every_pending_charge(service, pey, staff_user):
+    services.request_push(by_name(service, "Jorge Treviño"), "Andrea")
+    services.request_sala_qr(service)
+    services.record_manual_payment(service, by_name(service, "Laura Treviño"), 3_000_000, "transfer", "", staff_user)
+    assert not service.requests.filter(status=PaymentRequest.PENDING).exists()
+
+
+def test_public_pages_do_not_show_the_note_meant_for_the_family(client, service, pey):
+    service.notes_for_family = "Nota privada para la familia"
+    service.save(update_fields=["notes_for_family"])
+    assert "Nota privada" not in client.get(service.get_guest_url()).content.decode()
+    assert "Nota privada" not in client.get(service.get_sala_url()).content.decode()
+    guest = services.add_guest(service, "Ana", 10_000)
+    assert "Nota privada" not in client.get(guest.get_absolute_url()).content.decode()
+    assert "Nota privada" in client.get(by_name(service, "Jorge Treviño").get_absolute_url()).content.decode()
+
+
+def test_cancelled_service_does_not_claim_to_be_covered(client, service, pey):
+    services.cancel_service(service, "Andrea")
+    guest = client.get(service.get_guest_url()).content.decode()
+    sala = client.get(service.get_sala_url()).content.decode()
+    assert "ya no recibe cooperaciones" in guest and "cubierto" not in guest
+    assert "se cubrió" not in sala
+
+
+def test_a_shortfall_nobody_is_suggested_is_pointed_out(client, service, staff_user):
+    laura = by_name(service, "Laura Treviño")
+    services.record_manual_payment(service, laura, 500_000, "cash", "", staff_user)
+    for name in ("Jorge Treviño", "Marta Garza"):
+        services.record_manual_payment(service, by_name(service, name), 1_000_000, "cash", "", staff_user)
+    client.post(service.get_family_url(), {"last4": "0001"})
+    body = client.get(service.get_family_url()).content.decode()
+    assert "Faltan $5,000 que ya no se le sugieren a nadie" in body
+    assert "Cooperar con más" in body
+
+
+def test_staff_edit_the_suggestion_before_outside_money(staff_client, service, staff_user):
+    guest = services.add_guest(service, "Vecinos", 600_000)
+    services.record_manual_payment(service, guest, 600_000, "cash", "", staff_user)
+    jorge = by_name(service, "Jorge Treviño")
+    assert jorge.share_cents == 800_000
+    body = staff_client.get(service.get_absolute_url()).content.decode()
+    assert f'name="share_{jorge.pk}" inputmode="decimal" value="10000.00"' in body
+
+
+def test_migration_recomputes_suggestions_left_by_the_old_model(service, staff_user):
+    import importlib
+
+    from django.apps import apps
+
+    services.record_manual_payment(service, by_name(service, "Jorge Treviño"), 1_500_000, "cash", "", staff_user)
+    service.contributors.exclude(name="Jorge Treviño").update(share_cents=1_000_000)  # what the old model left
+    importlib.import_module("funerals.migrations.0009_settle_by_and_overflow").recount(apps, None)
+    assert {c.name: c.share_cents for c in service.family()} == {
+        "Laura Treviño": 750_000,
+        "Jorge Treviño": 1_000_000,
+        "Marta Garza": 750_000,
+    }

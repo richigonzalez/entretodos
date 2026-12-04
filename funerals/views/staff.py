@@ -130,11 +130,19 @@ def service_new(request: HttpRequest) -> HttpResponse:
 
 def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
     rows = presenters.contributor_rows(service)
+    base = services.base_suggestions(service)
     people = []
     for row in rows:
         url = request.build_absolute_uri(row.contributor.get_absolute_url())
         message = presenters.share_message(row.contributor, url)
-        people.append({"row": row, "url": url, "whatsapp": presenters.whatsapp_url(message, row.contributor.phone)})
+        people.append(
+            {
+                "row": row,
+                "url": url,
+                "whatsapp": presenters.whatsapp_url(message, row.contributor.phone),
+                "base": base.get(row.contributor.pk, 0),
+            }
+        )
     family_url = request.build_absolute_uri(service.get_family_url())
     coordinator = service.coordinator()
     gifts = presenters.outside_gifts(service)
@@ -148,6 +156,8 @@ def _detail_context(request: HttpRequest, service: FuneralService) -> dict:
         "family_url": family_url,
         "guest_url": request.build_absolute_uri(service.get_guest_url()),
         "outside_gifts": gifts,
+        "outside_count": presenters.outside_people(gifts, service),
+        "unsuggested": presenters.unsuggested_cents(service, rows),
         "outside_total": sum(g.amount_cents for g in gifts),
         "family_whatsapp": presenters.whatsapp_url(family_text, coordinator.phone if coordinator else ""),
         "has_pending": any(r.state == "waiting" for r in rows),

@@ -9,6 +9,7 @@ from typing import Any
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 
 from . import domain
 from .models import Contributor, FuneralHome, FuneralService, Package
@@ -102,7 +103,7 @@ class ServiceForm(forms.Form):
         label="Liquidar antes de",
         required=False,
         widget=DateTimeLocalInput(),
-        help_text="Por ejemplo, la salida del cortejo. Hasta entonces, lo que cooperen otras personas baja lo que falta.",
+        help_text="Por ejemplo, la salida del cortejo. La familia lo ve como la hora para terminar de pagar.",
     )
     wake_location = forms.CharField(label="Lugar de la velación", max_length=200, required=False)
     wake_starts_at = forms.DateTimeField(label="Inicio de la velación", required=False, widget=DateTimeLocalInput())
@@ -125,6 +126,12 @@ class ServiceForm(forms.Form):
         self.fields["package"].queryset = home.packages.filter(active=True)
         self.fields["package"].label_from_instance = lambda p: f"{p.name} ({domain.format_mxn(p.price_cents)})"
         self.fields["deposit_pct"].initial = home.default_deposit_pct
+
+    def clean_settle_by_at(self) -> Any:
+        value = self.cleaned_data.get("settle_by_at")
+        if value and value <= timezone.now():
+            raise forms.ValidationError("Elige una fecha y hora que todavía no pasen.")
+        return value
 
     def clean_extra_lines(self) -> list[tuple[str, int]]:
         try:

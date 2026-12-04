@@ -6,24 +6,24 @@
 <meta property="og:description" content="{{ service.home.name }}. Si quieres cooperar para el servicio, puedes hacerlo desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
-{% include "funerals/partials/esquela.html" %}
+{% include "funerals/partials/esquela.html" with public=True %}
 
 <section class="sheet" aria-labelledby="guest-title">
   {% if open %}
   <h2 id="guest-title" class="sheet__title">Acompaña a la familia</h2>
-  <p>Si quieres, puedes cooperar para el servicio con lo que quieras. Llega directo a la cuenta de {{ home.name }} y se descuenta de lo que la familia tiene que pagar.</p>
+  <p>Puedes acompañar a la familia con una cooperación para el servicio. Llega directo a {{ home.name }} y aligera lo que la familia tiene que cubrir.</p>
   <form method="post" class="pay-form stack" novalidate>
     {% csrf_token %}
     {% for error in form.non_field_errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
     <div class="field field--amount{% if form.amount.errors %} field--error{% endif %}">
       <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
       <div class="money"><span class="money__sign" aria-hidden="true">$</span>{{ form.amount }}</div>
-      <p class="hint" id="amount-hint">Pon la cantidad que quieras.</p>
+      <p class="hint" id="amount-hint">Tú eliges la cantidad.</p>
       {% for error in form.amount.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
     </div>
     {% include "funerals/partials/field.html" with field=form.name %}
     {% include "funerals/partials/field.html" with field=form.message %}
-    <p class="hint">Tu nombre y tus palabras solo los ven la familia y la funeraria. Si dejas el nombre en blanco, tu cooperación llega sin nombre.</p>
+    <p class="hint">Tu nombre y tus palabras le llegan a quien coordina en la familia y a la funeraria; no aparecen en ningún lugar público. Si dejas el nombre en blanco, tu cooperación llega sin nombre.</p>
     <div class="field{% if form.phone.errors %} field--error{% endif %}">
       <label for="{{ form.phone.id_for_label }}">{{ form.phone.label }}</label>
       {{ form.phone }}
@@ -35,6 +35,9 @@
       <button class="btn btn--quiet" type="submit" name="via" value="otro">Prefiero pagar con QR{% if home.allow_card and not service.payments_only %} o tarjeta{% endif %}</button>
     </div>
   </form>
+  {% elif service.status == "cancelled" %}
+  <h2 id="guest-title" class="sheet__title">Este servicio ya no recibe cooperaciones</h2>
+  <p>Gracias por querer acompañar a la familia. Si tienes dudas, comunícate con {{ home.name }}.</p>
   {% else %}
   <h2 id="guest-title" class="sheet__title">El servicio ya está cubierto</h2>
   <p>Entre todos se reunió lo necesario. Gracias por acompañar a la familia.</p>

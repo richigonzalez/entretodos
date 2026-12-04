@@ -1,5 +1,6 @@
 {% load entretodos %}
 {# One form for every way to pay. The amount is a suggestion the person can change. #}
+{% if qr_first %}<div id="qr-slot" class="qr-slot" aria-live="polite" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-trigger="load"></div>{% endif %}
 <form class="pay-form" id="pay-form" method="post" action="{% url 'contributor_push' contributor.token %}">
   {% csrf_token %}
   <div class="field field--amount">
@@ -25,7 +26,7 @@
 </form>
 
 <div class="pay-alt">
-  <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
-  {% if home.allow_card and not service.payments_only %}<button class="btn btn--quiet" type="submit" form="pay-form" formaction="{% url 'contributor_card' contributor.token %}">Pagar con tarjeta</button>{% endif %}
+  <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-include="#id_amount" hx-target="#qr-slot" hx-swap="innerHTML">{% if qr_first %}Actualizar el código QR{% else %}Mostrar código QR{% endif %}</button>
+  {% if home.allow_card and not service.payments_only %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow" data-with-amount="#id_amount">Pagar con tarjeta</a>{% endif %}
 </div>
-<div id="qr-slot" class="qr-slot" aria-live="polite"></div>
+{% if not qr_first %}<div id="qr-slot" class="qr-slot" aria-live="polite"></div>{% endif %}

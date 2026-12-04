@@ -1,7 +1,9 @@
 {% load entretodos %}
 <section id="sala-panel" class="sala__panel" aria-labelledby="sala-title" aria-live="polite"
   hx-get="{% url 'sala_status' service.guest_token %}" hx-trigger="every 15s" hx-swap="outerHTML">
-  {% if covered %}
+  {% if cancelled %}
+    <h2 id="sala-title" class="sala__title">Gracias por acompañar a la familia</h2>
+  {% elif covered %}
     <h2 id="sala-title" class="sala__title">Gracias</h2>
     <p class="sala__lead">Entre todos ya se cubrió el servicio. Gracias por acompañar a la familia.</p>
   {% else %}
@@ -12,12 +14,20 @@
       <p class="field-error" role="alert">{{ error }}</p>
     {% else %}
       <figure class="sala__qr">{{ svg|safe }}</figure>
+      {% if mode == "link" %}
+      <ol class="sala__steps">
+        <li>Escanea este código con la cámara de tu celular.</li>
+        <li>Escribe con cuánto quieres cooperar.</li>
+        <li>Autoriza el pago en la app de tu banco.</li>
+      </ol>
+      {% else %}
       <ol class="sala__steps">
         <li>Abre la app de tu banco y entra a CoDi.</li>
         <li>Escanea este código.</li>
-        <li>{% if service.payments_only %}Autoriza la cooperación de prueba de {{ req.amount_cents|mxn_short }}.{% else %}Escribe cuánto quieres dar y autoriza.{% endif %}</li>
+        <li>{% if service.payments_only %}Autoriza la cooperación de prueba de {{ req.amount_cents|mxn_short }}.{% else %}Escribe con cuánto quieres cooperar y autoriza.{% endif %}</li>
       </ol>
-      <p class="sala__note">Llega directo a la cuenta de {{ home.name }} y se descuenta de lo que la familia tiene que pagar.</p>
+      {% endif %}
+      <p class="sala__note">Llega directo a la cuenta de {{ home.name }} y aligera lo que la familia tiene que cubrir.</p>
       {% if simulated_request %}
       <form class="simulator" method="post" action="{% url 'sala_simulate' service.guest_token %}">
         {% csrf_token %}

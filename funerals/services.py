@@ -35,8 +35,12 @@ DEMO_REF_PREFIX = "demo-"
 DEMO_CLOCK_STEP = timedelta(minutes=10)
 JURY_ROUND_GRACE = timedelta(minutes=15)
 TEST_CHARGE_CENTS = 1
-SALA_QR_LIFETIME = timedelta(hours=12)
-SALA_QR_MIN_LIFETIME = timedelta(minutes=10)
+SALA_QR_LIFETIME = timedelta(hours=4)
+SALA_QR_RENEW_BEFORE = timedelta(minutes=2)
+PEY_MIN_QR_LIFETIME = timedelta(seconds=360)
+# Below this, the wake-room screen stops showing the open-amount QR (where nobody can be capped)
+# and shows the cooperation link instead, which never takes more than what is missing.
+SALA_OPEN_QR_FLOOR_CENTS = 200_000
 SALA = "sala"  # PaymentRequest.created_by for the wake-room screen's open-amount QR
 
 
@@ -179,6 +183,15 @@ def recompute_shares(service: FuneralService) -> dict[int, int]:
     return shares
 
 
+def base_suggestions(service: FuneralService) -> dict[int, int]:
+    """What each relative would be suggested before any money arrived (what staff edit by hand)."""
+    members = [
+        domain.Member(id=c.pk, is_coordinator=c.is_coordinator, excused=c.excused, custom_share_cents=c.custom_share_cents)
+        for c in service.family()
+    ]
+    return domain.base_shares(service.total_cents, members, service.split_mode)
+
+
 def set_custom_shares(service: FuneralService, amounts: dict[int, int], actor: str) -> None:
     with transaction.atomic():
         service.split_mode = FuneralService.SPLIT_CUSTOM
@@ -221,6 +234,9 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
         FuneralService.SETTLED: "El servicio quedó liquidado.",
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))
+    if new == FuneralService.SETTLED:
+        # Nothing is missing any more: no screen, link or pending charge should keep asking.
+        service.requests.filter(status=PaymentRequest.PENDING).update(status=PaymentRequest.SUPERSEDED)
     if new in (FuneralService.CONFIRMED, FuneralService.SETTLED):
         notify_staff(service, new)
     return new
@@ -340,6 +356,8 @@ def contribution_amount(contributor: Contributor, amount_cents: int | None) -> i
     if amount <= 0:
         raise NotAllowed("Escribe con cuánto quieres cooperar.")
     if amount > room:
+        if contributor.is_guest:  # someone outside the family never learns the family's balance
+            raise NotAllowed("Esa cantidad es más de lo que le falta a la familia. Prueba con una cantidad menor.")
         raise NotAllowed(f"Lo más que puedes poner es {domain.format_mxn(room)}: es lo que falta para cubrir el servicio.")
     if amount > MAX_CODI_CENTS:
         raise NotAllowed(f"Con CoDi se puede pagar hasta {domain.format_mxn(MAX_CODI_CENTS)} por operación.")
@@ -402,7 +420,8 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     if service.status == FuneralService.DRAFT:
         service.status = FuneralService.COLLECTING
         service.save(update_fields=["status"])
-    log_activity(service, actor, "push", f"Solicitud CoDi enviada a {contributor.name} por {domain.format_mxn(amount)}.")
+    who = contributor.name or "alguien que no dio su nombre"
+    log_activity(service, actor, "push", f"Solicitud CoDi enviada a {who} por {domain.format_mxn(amount)}.")
     return req
 
 
@@ -481,12 +500,35 @@ def add_guest(service: FuneralService, name: str, amount_cents: int, message: st
     )
 
 
+def sala_mode(service: FuneralService, now: datetime | None = None) -> str:
+    """What the wake-room screen shows: "open" (CoDi QR, each person types the amount) or "link".
+
+    The link (a QR to the cooperation page) caps every payment at what is missing, so the screen
+    switches to it near the end, and once "liquidar antes de" is about to pass.
+    """
+    now = now or timezone.now()
+    if service.payments_only:
+        return "open"  # a fixed $1.00 QR: nobody can overpay
+    if service.pending_cents < SALA_OPEN_QR_FLOOR_CENTS:
+        return "link"
+    if service.settle_by_at and service.settle_by_at - now < PEY_MIN_QR_LIFETIME + SALA_QR_RENEW_BEFORE:
+        return "link"
+    return "open"
+
+
+def close_sala_qr(service: FuneralService) -> None:
+    service.requests.filter(channel=PaymentRequest.QR, status=PaymentRequest.PENDING, created_by=SALA).update(
+        status=PaymentRequest.SUPERSEDED
+    )
+
+
 def request_sala_qr(service: FuneralService) -> PaymentRequest:
     """The wake-room screen's CoDi QR: whoever scans it types the amount in their banking app.
 
-    It lives for a few hours (never past "liquidar antes de") so a photo of the screen cannot keep
-    taking money after the service is covered. The jury's shared service shows a fixed $1.00 QR
-    instead, so nobody pays more than a peso into the demo account by mistake.
+    pey cannot cap an open amount, so the QR lives at most a few hours, never past "liquidar antes
+    de", and the screen replaces it with the capped cooperation link near the end (sala_mode).
+    Anything that still goes over the total is flagged for the funeral home to return. The jury's
+    shared service shows a fixed $1.00 QR instead.
     """
     _refuse_demo(service, "sala")
     if not service.is_open or service.pending_cents <= 0:
@@ -498,15 +540,13 @@ def request_sala_qr(service: FuneralService) -> PaymentRequest:
         .order_by("-created_at")
         .first()
     )
-    if live and live.is_live and live.expires_at and live.expires_at > now + SALA_QR_MIN_LIFETIME and live.amount_cents == amount:
+    if live and live.is_live and live.expires_at and live.expires_at > now + SALA_QR_RENEW_BEFORE and live.amount_cents == amount:
         return live
     until = now + SALA_QR_LIFETIME
-    if service.settle_by_at and service.settle_by_at - now >= SALA_QR_MIN_LIFETIME:
-        until = min(until, service.settle_by_at)
+    if service.settle_by_at:
+        until = max(min(until, service.settle_by_at), now + PEY_MIN_QR_LIFETIME)
     client = client_for(service.home)
-    service.requests.filter(channel=PaymentRequest.QR, status=PaymentRequest.PENDING, created_by=SALA).update(
-        status=PaymentRequest.SUPERSEDED
-    )
+    close_sala_qr(service)
     req = _new_request(service, None, PaymentRequest.QR, amount, SALA)
     seconds = int((until - now).total_seconds())
     try:
@@ -583,7 +623,7 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
 
             amount = domain.format_mxn(event.base_cents)
             if contributor:
-                who = contributor.name or "Otra persona"
+                who = contributor.name or "Alguien que prefirió no dar su nombre"
                 note = f"{who} cooperó con {amount}" + (" (no es de la familia)" if contributor.is_guest else "")
             elif req.created_by == SALA:
                 who, note = "Sala de velación", f"Alguien cooperó con {amount} desde la sala"
@@ -849,6 +889,9 @@ def renew_jury_round(service: FuneralService, now: datetime | None = None) -> Fu
         old = FuneralService.objects.select_for_update().get(pk=service.pk)
         if old.family_token != service.family_token:
             return None  # another request already renewed it
+        newer = FuneralService.objects.filter(home=old.home, payments_only=True, created_at__gt=old.created_at)
+        if newer.exists():
+            return None  # an older round reached through a kept link (a guest's receipt, "-rN" links): never renew it
         round_number = FuneralService.objects.filter(home=old.home, payments_only=True).count()
         suffix = f"-r{round_number}"
         people = list(old.family().order_by("id"))  # people outside the family are not carried over

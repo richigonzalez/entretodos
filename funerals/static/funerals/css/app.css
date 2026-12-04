@@ -586,3 +586,5 @@ thead th { font-size: var(--step--1); color: var(--ink-soft); font-weight: 700; 
 .live__outside { margin: 0.9rem 0 0; color: var(--ink-soft); font-size: var(--step--1); }
 .sim-amount { display: flex; gap: 0.4rem; }
 .sim-amount input { max-width: 7rem; min-height: 36px; }
+.sala__full { position: fixed; top: 1rem; right: 1rem; z-index: 2; opacity: 0.75; }
+.sala__full:hover, .sala__full:focus-visible { opacity: 1; }
