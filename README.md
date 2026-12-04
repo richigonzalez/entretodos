@@ -2,7 +2,7 @@
 
 El gasto funerario dividido entre la familia y cobrado a cada quien con **CoDi**, directo a la cuenta de la funeraria, usando la API de [pey](https://docs.pey.mx).
 
-Proyecto para Hackatón México 2026. La especificación completa está en [`SPEC.md`](SPEC.md).
+Proyecto para Hackatón México 2026. Para probarlo en producción, sigue [`docs/TESTING.md`](docs/TESTING.md); los componentes de terceros están en [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) y el documento de planeación original en [`SPEC.md`](SPEC.md).
 
 ## Qué hace
 
@@ -64,7 +64,7 @@ uv run python manage.py runserver
 
 Demo local: `http://127.0.0.1:8000/a/demo-aportacion/` (familiar), `/f/demo-familia/` (coordinadora, últimos dígitos `0001`), panel con `demo@entretodos.mx`.
 
-La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Además trae el servicio de prueba para el jurado (`/f/jurado/`): doce familiares sin celular registrado, cada uno con una parte de $1.00 que **sí se cobra con CoDi** (QR o solicitud a tu propio número); al cuarto pago se confirma y al doceavo se liquida. En staging se recrea en cada deploy; en producción solo si se pone `SEED_DEMO=1` para un deploy (y solo cuando cambia `DEMO_VERSION`). Al recrearse conserva la conexión con pey de la funeraria demo.
+La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Además trae el servicio de prueba para el jurado (`/f/jurado/`): doce familiares sin celular registrado, cada uno con una parte de $1.00 que **sí se cobra con CoDi** (QR o solicitud a tu propio número); con el pago 4 se confirma y con el 12 se liquida. Quince minutos después de liquidarse, sus enlaces abren una ronda nueva idéntica y la pagada conserva su historial. Las fechas de los servicios ficticios avanzan con el calendario (`advance_demo_clock`), así que la demo se ve igual de vigente días después de sembrarla; los pagos reales nunca se tocan. En staging se recrea en cada deploy; en producción solo si se pone `SEED_DEMO=1` para un deploy (y solo cuando cambia `DEMO_VERSION`). Al recrearse conserva la conexión con pey de la funeraria demo.
 
 ## Pruebas y calidad
 

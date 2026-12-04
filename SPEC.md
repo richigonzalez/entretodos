@@ -1,5 +1,7 @@
 # SPEC — EntreTodos: el gasto funerario dividido entre la familia, cobrado con CoDi (Hackatón México 2026, categoría general)
 
+> **Nota:** este es el documento de planeación que se escribió antes de construir. La implementación final usa Django y htmx en lugar de Rails y Hotwire; el `README.md` describe lo que existe hoy.
+
 > Documento fuente para implementar con Claude Code. Define el **qué** y las **restricciones**; el **cómo** lo decide Claude Code respetando este documento. Si algo contradice la documentación viva de pey (`https://docs.pey.mx/openapi.json`), manda pey y se actualiza este spec.
 
 - **Versión:** 1.0 — 2 dic 2026

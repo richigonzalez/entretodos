@@ -2,7 +2,7 @@
 
 ## Idea
 En un velorio mexicano cada quien enciende una veladora. En EntreTodos, cada familiar es una
-veladora: cuando aporta, su veladora se enciende. El avance del pago se ve como una mesa de
+veladora: cuando paga, su veladora se enciende. El avance del pago se ve como una mesa de
 veladoras que se van prendiendo, no como una barra genérica.
 
 ## Por qué no se parece a una página genérica
