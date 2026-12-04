@@ -296,7 +296,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
 .altar .meter { position: relative; }
 
 .sheet { position: relative; background: var(--sheet); color: var(--ink); border-radius: 26px; padding: 1.6rem 1.4rem 1.5rem; margin-bottom: 1.75rem; box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.7); --v-glass: #F1ECF4; --v-glass-line: #C8BCD3; --v-wax-off: #DCD3E3; --v-wax-on: #F8E9D3; --v-wick: #3A2C3F; --v-wick-off: #9A8DA5; --v-name: var(--ink-soft); }
-.sheet a { color: var(--luto); }
+.sheet a:not(.btn) { color: var(--luto); } /* links only: a .btn keeps its own colours («Pagar mi parte» was luto on luto) */
 .sheet .muted, .sheet .hint { color: var(--ink-soft); }
 .sheet__title { font-family: var(--display); font-weight: 600; font-size: var(--step-3); letter-spacing: -0.02em; }
 .sheet__hello { margin: 0; color: var(--ink-soft); font-size: var(--step-1); }
