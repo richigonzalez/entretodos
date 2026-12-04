@@ -450,7 +450,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
 thead th { font-size: var(--step--1); color: var(--ink-soft); font-weight: 700; }
-.people-table tbody th { font-weight: 400; }
+.people-table tbody th { font-weight: 400; min-width: 11rem; } /* names stay on one line when a row grows actions */
 .people-table__who { display: flex; align-items: center; gap: 0.8rem; }
 .people-table .person__name, .people-table .person__meta { display: block; }
 .people-table .actions__inner { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; align-items: center; }
