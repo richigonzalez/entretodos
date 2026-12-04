@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -17,6 +18,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from pey.client import PeyClient, PeyError, PeyUnavailable
+from pey.simulated import SimulatedPeyClient, is_simulated, simulated_id
 from pey.webhooks import PaymentEvent, from_transaction
 
 from . import domain, emails
@@ -56,7 +58,10 @@ class PaymentServiceDown(Exception):
     """pey could not be reached or rejected the request. The message is safe to show."""
 
 
-def client_for(home: FuneralHome) -> PeyClient:
+def client_for(home: FuneralHome) -> PeyClient | SimulatedPeyClient:
+    """The real pey client in production; a simulated one everywhere else, whatever key is stored."""
+    if not settings.PEY_LIVE:
+        return SimulatedPeyClient()
     if not home.is_connected:
         raise NotAllowed("La funeraria todavía no conecta su cuenta de pey.")
     return PeyClient(home.pey_api_key, base_url=settings.PEY_BASE_URL)
@@ -542,7 +547,7 @@ def record_manual_payment(
 # ---------------------------------------------------------------- resync, expiry, reconciliation
 
 
-def sync_request(req: PaymentRequest, client: PeyClient | None = None) -> int:
+def sync_request(req: PaymentRequest, client: PeyClient | SimulatedPeyClient | None = None) -> int:
     """Pulls payments for one request from pey. Returns how many new payments were recorded."""
     home = req.service.home
     if any(ref.startswith(DEMO_REF_PREFIX) for ref in (req.pey_transaction_id, req.pey_qr_id, req.pey_payment_link_id) if ref):
@@ -583,7 +588,7 @@ def refresh_service(service: FuneralService) -> None:
     for req in pending:
         stale = req.last_synced_at is None or req.last_synced_at < now - RESYNC_AFTER
         expired = req.expires_at is not None and req.expires_at + EXPIRY_GRACE < now
-        if stale and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK):
+        if stale and settings.PEY_LIVE and service.home.is_connected and (expired or req.channel != PaymentRequest.LINK):
             try:
                 sync_request(req)
             except (PeyError, PeyUnavailable, NotAllowed) as exc:
@@ -620,6 +625,35 @@ def reconcile(home: FuneralHome, since: datetime, max_pages: int = 10) -> dict[s
         if older or not token:
             break
     return stats
+
+
+def simulate_payment(req: PaymentRequest) -> Payment:
+    """Outside production: pays a simulated request through the same path as a pey webhook."""
+    if settings.PEY_LIVE:
+        raise NotAllowed("Los pagos simulados solo existen en staging.")
+    reference = req.pey_qr_id or req.pey_transaction_id or req.pey_payment_link_id
+    if not is_simulated(reference):
+        raise NotAllowed("Este cobro no es simulado.")
+    if not req.is_live:
+        raise NotAllowed("Este cobro ya no está pendiente.")
+    event = PaymentEvent(
+        transaction_id=simulated_id(),
+        source={PaymentRequest.QR: "qr", PaymentRequest.PUSH: "push"}.get(req.channel, "link"),
+        base_cents=req.amount_cents,
+        fee_cents=0,
+        gross_cents=req.amount_cents,
+        method="CARD" if req.channel == PaymentRequest.LINK else "CODI",
+        date_paid=int(time.time()),
+        pey_ref=reference,
+        tracking_key="SIMULADO",
+        num_ref=req.num_ref,
+        payer_bank="simulado",
+        metadata=_metadata(req),
+    )
+    payment = record_payment(req.service.home, event)
+    if payment is None:  # pragma: no cover - record_payment finds the request by its own metadata
+        raise NotAllowed("No encontramos el cobro.")
+    return payment
 
 
 def start_connection_test(home: FuneralHome) -> PaymentRequest:

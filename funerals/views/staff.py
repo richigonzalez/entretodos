@@ -8,7 +8,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -154,7 +154,9 @@ def service_detail(request: HttpRequest, pk: int) -> HttpResponse:
         activities=service.activities.all()[:25],
         line_items=service.line_items.all(),
         payments=service.payments.select_related("contributor").all()[:50],
-        requests=service.requests.select_related("contributor").all()[:20],
+        simulated_requests=[]
+        if settings.PEY_LIVE
+        else [r for r in service.requests.filter(status=PaymentRequest.PENDING).select_related("contributor") if r.is_live],
     )
     return render(request, "funerals/staff/service_detail.html", context)
 
@@ -359,6 +361,10 @@ def _validate_key(api_key: str) -> str:
 @require_http_methods(["GET", "POST"])
 def connection(request: HttpRequest) -> HttpResponse:
     home = request.home
+    if request.method == "POST" and not settings.PEY_LIVE:
+        # Real pey keys never get stored outside production.
+        messages.error(request, "En este ambiente los cobros son simulados y no se guardan llaves de pey.")
+        return redirect("connection")
     form = ConnectionForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         api_key = form.cleaned_data["api_key"].strip()
@@ -422,3 +428,22 @@ def reconcile(request: HttpRequest) -> HttpResponse:
             + (f" {_count(stats['unmatched'], 'no corresponde', 'no corresponden')} a ningún servicio." if stats["unmatched"] else ""),
         )
     return redirect("connection")
+
+
+@staff_required
+@require_POST
+def simulate_payment(request: HttpRequest, request_id: int) -> HttpResponse:
+    """Staging only: marks a simulated request as paid, through the same code as a pey webhook."""
+    if settings.PEY_LIVE:
+        raise Http404
+    req = get_object_or_404(PaymentRequest.objects.select_related("service", "contributor"), pk=request_id, service__home=request.home)
+    try:
+        payment = services.simulate_payment(req)
+    except services.NotAllowed as exc:
+        messages.error(request, str(exc))
+    else:
+        who = req.contributor.name if req.contributor else "la familia"
+        messages.success(request, f"Pago simulado de {domain.format_mxn(payment.amount_cents)} de {who}.")
+    if req.service.is_test:
+        return redirect("connection")
+    return redirect(req.service.get_absolute_url())

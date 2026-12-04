@@ -31,48 +31,83 @@ Django 5.2 + HTMX, Postgres, httpx, Standard Webhooks. Desplegado en Vercel (fun
 | `/webhooks/pey/<token>/` | Webhook de pey (uno por funeraria, firma verificada) |
 | `/cron/conciliar/` | Conciliación diaria (requiere `Authorization: Bearer $CRON_SECRET`) |
 
+## Ambientes
+
+| | Producción | Staging | Local |
+| --- | --- | --- | --- |
+| Rama | `main` | `develop` | la tuya |
+| URL | https://entretodos-psi.vercel.app | https://entretodos-staging.vercel.app (pide sesión de Vercel) | http://127.0.0.1:8000 |
+| Base de datos | Neon `entretodos-db` | Neon `entretodos-staging-db` | Postgres local |
+| Cobros | **Reales** con pey | Simulados | Simulados (`PEY_LIVE=1` para usar una llave real) |
+| Datos demo | Nunca se tocan en un deploy (`SEED_DEMO=0`) | Se recrean en cada deploy (`SEED_DEMO=reset`) | `manage.py seed_demo` |
+| Correos | A los destinatarios reales | Todos a `EMAIL_REDIRECT_TO`, con `[Staging]` en el asunto | En la consola |
+
+Vercel solo despliega `main` y `develop` (`git.deploymentEnabled` en `vercel.json`); las demás ramas pasan por CI.
+
+**Cobros simulados.** Fuera de producción, `funerals.services.client_for` regresa `pey.simulated.SimulatedPeyClient`
+aunque la funeraria tenga una llave guardada, y la página de conexión no acepta llaves nuevas. Cada cobro
+pendiente muestra un botón «Simular pago» (en la página del familiar, junto al QR, en el panel del servicio y
+en la prueba de conexión) que registra el pago por el mismo camino que un webhook de pey. Una franja en todas
+las páginas avisa que los cobros son simulados.
+
+Para el flujo de ramas, PRs y releases ver [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Desarrollo local
 
 ```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-createdb entretodos   # o define DATABASE_URL
-python manage.py migrate && python manage.py createcachetable
-DEMO_PASSWORD=una-clave-local python manage.py seed_demo
-python manage.py runserver
+uv sync                      # crea .venv con las versiones exactas de uv.lock
+createdb entretodos          # o define DATABASE_URL
+uv run python manage.py migrate && uv run python manage.py createcachetable
+DEMO_PASSWORD=una-clave-local uv run python manage.py seed_demo
+uv run python manage.py runserver
 ```
 
 Demo local: `http://127.0.0.1:8000/a/demo-aportacion/` (familiar), `/f/demo-familia/` (coordinadora, últimos dígitos `0001`), panel con `demo@entretodos.mx`.
 
-La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Se recarga sola en cada deploy cuando cambia `DEMO_VERSION` y conserva la conexión con pey de la funeraria demo.
+La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Además trae el servicio de prueba para el jurado (`/f/jurado/`): doce familiares sin celular registrado, cada uno con una parte de $1.00 que **sí se cobra con CoDi** (QR o solicitud a tu propio número); al cuarto pago se confirma y al doceavo se liquida. En staging se recrea en cada deploy; en producción solo si se pone `SEED_DEMO=1` para un deploy (y solo cuando cambia `DEMO_VERSION`). Al recrearse conserva la conexión con pey de la funeraria demo.
 
 ## Pruebas y calidad
 
 ```bash
-ruff check . && ruff format --check .
-python -m pytest --cov=funerals --cov=pey
+uv run ruff check . && uv run ruff format --check .
+uv run pytest --cov=funerals --cov=pey
 ```
 
-La API de pey se simula con `httpx.MockTransport` (`conftest.py`); los webhooks de prueba se firman con la librería oficial de Standard Webhooks.
+La API de pey se simula con `httpx.MockTransport` (`conftest.py`); los webhooks de prueba se firman con la librería oficial de Standard Webhooks. Las pruebas corren con el comportamiento de producción (`PEY_LIVE=True`); las de `test_environments.py` cubren staging. CI además revisa `uv lock --check`, `check --deploy` con la configuración de producción y de staging, y `pip-audit` sobre `uv.lock`.
 
 ## Variables de entorno (Vercel)
 
-| Variable | Uso |
-| --- | --- |
-| `DATABASE_URL` | La agrega la integración de Neon |
-| `DJANGO_SECRET_KEY` | Obligatoria en producción; también deriva la llave que cifra API keys y teléfonos |
-| `CRON_SECRET` | Vercel la manda en el cron; protege `/cron/conciliar/` |
-| `SITE_URL` | URL pública (opcional; por defecto la de producción de Vercel) |
-| `DEMO_PASSWORD` | Contraseña del usuario demo que crea el build |
-| `SEED_DEMO` | `0` para no crear la demo en el build |
+| Variable | Producción | Staging (Preview) | Uso |
+| --- | --- | --- | --- |
+| `DATABASE_URL` y demás `DATABASE_*` | `entretodos-db` | `entretodos-staging-db` | Las agrega la integración de Neon, una base por ambiente |
+| `DJANGO_SECRET_KEY` | propia | propia | Firma sesiones. `DJANGO_SECRET_KEY_FALLBACKS` acepta las anteriores al rotarla |
+| `FIELD_ENCRYPTION_KEY` | recomendada | propia | Llave Fernet que cifra llaves de pey y celulares. Sin ella se deriva de `DJANGO_SECRET_KEY` |
+| `SITE_URL` | `https://entretodos-psi.vercel.app` | `https://entretodos-staging.vercel.app` (rama `develop`) | URL pública para enlaces y webhooks |
+| `CRON_SECRET` | sí | no | Vercel la manda al cron (solo corre en producción) |
+| `SEED_DEMO` | `0` | `reset` | `0` no toca la demo, `1` la crea si cambió `DEMO_VERSION`, `reset` la recrea |
+| `DEMO_PASSWORD` | sí | sí | Contraseña del usuario demo. Sin ella la cuenta demo no puede entrar |
+| `EMAIL_REDIRECT_TO` | no | tu correo | Staging manda ahí todos los correos. Sin ella staging no envía correos |
+| `EMAIL_SUBJECT_PREFIX` | no | `[Staging] ` | Prefijo del asunto |
+| `RESEND_API_KEY`, `DEFAULT_FROM_EMAIL`, `DEMO_INBOX` | sí | sí | Correo por Resend |
 
-El build (`scripts/vercel_build.py`) corre `migrate`, `createcachetable` y `seed_demo`. Vercel corre `collectstatic` por su cuenta.
+`VERCEL_ENV` decide el ambiente: solo `production` cobra con pey (`settings.PEY_LIVE`).
+
+El build (`scripts/vercel_build.py`) corre `migrate`, `createcachetable` y, según `SEED_DEMO`, `seed_demo`. Vercel instala desde `uv.lock` y corre `collectstatic` por su cuenta.
+
+### Rotar llaves
+
+- **`FIELD_ENCRYPTION_KEY`**: genera una con `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, ponla en Vercel, mueve la anterior (si había) a `FIELD_ENCRYPTION_KEY_FALLBACKS`, despliega y corre `manage.py rotate_field_encryption` contra esa base. Los valores cifrados antes siguen legibles mientras la llave anterior esté en la lista.
+- **`DJANGO_SECRET_KEY`**: pon la nueva y la anterior en `DJANGO_SECRET_KEY_FALLBACKS`; las sesiones y los datos cifrados con la llave derivada siguen funcionando.
 
 ## Seguridad
 
-- API keys, secretos de webhook y celulares cifrados en la base (Fernet).
+Detalle en [`SECURITY.md`](SECURITY.md).
+
+- Solo producción cobra de verdad; staging y local simulan pey.
+- API keys, secretos de webhook y celulares cifrados en la base (Fernet, con rotación).
 - Webhooks: firma Standard Webhooks, idempotencia por `webhook-id` y por `transactionId`.
 - Aislamiento por funeraria en cada consulta del panel; páginas por token con `noindex` y `no-store`.
-- CSP estricta sin scripts ni estilos en línea.
+- CSP estricta sin scripts ni estilos en línea; hosts permitidos y orígenes CSRF acotados a la URL de cada ambiente.
+- Bloqueo tras 5 contraseñas equivocadas y límite de registros por dirección.
 - El concepto que ve el banco nunca incluye el nombre de la persona fallecida.
 - Sin datos reales de terceros: la demo usa nombres y teléfonos ficticios (`55 0000 000x`).

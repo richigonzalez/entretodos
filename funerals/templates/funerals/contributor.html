@@ -70,6 +70,14 @@
       </form>
     {% endif %}
 
+    {% if simulated_request %}
+    <form class="simulator" method="post" action="{% url 'contributor_simulate' contributor.token %}">
+      {% csrf_token %}
+      <p>Cobro simulado: {{ simulated_request.amount_cents|mxn_short }} con {{ simulated_request.channel_phrase }}. Márcalo como pagado para probar lo que sigue.</p>
+      <button class="btn btn--small" type="submit">Simular pago</button>
+    </form>
+    {% endif %}
+
     <div class="pay-alt">
       <button class="btn btn--quiet" type="button" hx-post="{% url 'contributor_qr' contributor.token %}" hx-target="#qr-slot" hx-swap="innerHTML">Mostrar código QR</button>
       {% if home.allow_card %}<a class="btn btn--quiet" href="{% url 'contributor_card' contributor.token %}" rel="nofollow">Pagar con tarjeta</a>{% endif %}

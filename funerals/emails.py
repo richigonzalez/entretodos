@@ -42,7 +42,12 @@ class Email:
     html: str
 
     def message(self, to: list[str]) -> EmailMultiAlternatives:
-        msg = EmailMultiAlternatives(self.subject, self.text, settings.DEFAULT_FROM_EMAIL, to)
+        """Outside production, EMAIL_REDIRECT_TO replaces the recipients and the subject gets a prefix."""
+        subject, headers = settings.EMAIL_SUBJECT_PREFIX + self.subject, {}
+        if settings.EMAIL_REDIRECT_TO:
+            headers["X-EntreTodos-Original-To"] = ", ".join(to)
+            to = list(settings.EMAIL_REDIRECT_TO)
+        msg = EmailMultiAlternatives(subject, self.text, settings.DEFAULT_FROM_EMAIL, to, headers=headers)
         msg.attach_alternative(self.html, "text/html")
         return msg
 

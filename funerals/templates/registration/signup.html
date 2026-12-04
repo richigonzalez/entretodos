@@ -3,6 +3,7 @@
 {% block content %}
 <h1 class="sheet__title">Registra tu funeraria</h1>
 <p class="muted">Después conectas tu cuenta de pey para recibir los pagos con CoDi.</p>
+{% if form.non_field_errors %}<p class="field-error" role="alert">{{ form.non_field_errors.0 }}</p>{% endif %}
 <form method="post" class="stack" novalidate>
   {% csrf_token %}
   {% include "funerals/partials/field.html" with field=form.home_name %}
