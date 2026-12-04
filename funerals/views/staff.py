@@ -19,7 +19,7 @@ from pey.client import PeyClient, PeyError, PeyUnavailable
 from .. import domain, presenters, services
 from ..forms import ConnectionForm, ContributorForm, HomeSettingsForm, ManualPaymentForm, PackageForm, ServiceForm
 from ..models import Contributor, FuneralService, Package, Payment, PaymentRequest
-from .common import is_htmx, maybe_refresh, staff_required
+from .common import is_htmx, keep_demo_current, maybe_refresh, staff_required
 
 STATUS_FILTERS = {
     "activos": [FuneralService.DRAFT, FuneralService.COLLECTING, FuneralService.CONFIRMED],
@@ -50,6 +50,7 @@ def _contributor(service: FuneralService, pk: int) -> Contributor:
 @require_GET
 def dashboard(request: HttpRequest) -> HttpResponse:
     home = request.home
+    keep_demo_current(home)
     current = request.GET.get("estado", "activos")
     base = FuneralService.objects.filter(home=home, is_test=False)
     # Subquery, not a join: summing payments next to Count(contributors) would multiply rows.

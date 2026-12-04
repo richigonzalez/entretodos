@@ -18,7 +18,7 @@ from .. import presenters, services
 from ..forms import ContributorForm, FamilyAccessForm, PushForm, SignupForm
 from ..management.commands.seed_demo import DEMO_CONTRIBUTOR_TOKEN
 from ..models import Contributor, FuneralHome, FuneralService, Membership, Payment, PaymentRequest
-from .common import client_ip, maybe_refresh
+from .common import client_ip, current_jury_service, maybe_refresh
 
 FAMILY_MAX_ATTEMPTS = 5
 FAMILY_LOCK_SECONDS = 15 * 60
@@ -77,9 +77,12 @@ def signup(request: HttpRequest) -> HttpResponse:
 
 
 def _contributor(token: str) -> Contributor:
-    contributor = Contributor.objects.select_related("service", "service__home").filter(token=token, service__is_test=False).first()
+    lookup = Contributor.objects.select_related("service", "service__home").filter(token=token, service__is_test=False)
+    contributor = lookup.first()
     if contributor is None:
         raise Http404
+    if current_jury_service(contributor.service) is not contributor.service:
+        contributor = lookup.get()  # the link now belongs to the jury's new round
     return contributor
 
 
@@ -244,6 +247,11 @@ def _family_session_key(service: FuneralService) -> str:
     return f"family:{service.pk}"
 
 
+def _family_service(token: str) -> FuneralService:
+    service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
+    return current_jury_service(service)
+
+
 def _needs_family_check(request: HttpRequest, service: FuneralService, coordinator: Contributor | None) -> bool:
     """The coordinator's page asks for the last 4 digits of their phone, except on the jury's shared service."""
     if service.payments_only or request.session.get(_family_session_key(service)):
@@ -258,7 +266,7 @@ def _family_version(service: FuneralService) -> str:
 
 @require_http_methods(["GET", "POST"])
 def family_page(request: HttpRequest, token: str) -> HttpResponse:
-    service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
+    service = _family_service(token)
     coordinator = service.coordinator()
     if _needs_family_check(request, service, coordinator):
         lock_key = f"family-attempts:{service.pk}"
@@ -314,7 +322,7 @@ def family_page(request: HttpRequest, token: str) -> HttpResponse:
 @require_GET
 def family_status(request: HttpRequest, token: str) -> HttpResponse:
     """Polled by the family page. 204 while nothing changed; otherwise asks htmx to reload the page."""
-    service = get_object_or_404(FuneralService.objects.select_related("home"), family_token=token, is_test=False)
+    service = _family_service(token)
     if _needs_family_check(request, service, service.coordinator()):
         return HttpResponse(status=403)
     maybe_refresh(service)
