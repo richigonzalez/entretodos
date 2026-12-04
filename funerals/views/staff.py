@@ -173,10 +173,23 @@ def _back(service: FuneralService) -> HttpResponse:
     return redirect(reverse("service_detail", args=[service.pk]))
 
 
+PAYMENTS_ONLY_MESSAGE = "Este servicio es para el jurado: se puede cobrar y pagar, pero no editar."
+
+
+def _locked(request: HttpRequest, service: FuneralService) -> HttpResponse | None:
+    """The jury's shared service takes payments only, so one judge cannot spoil it for the next."""
+    if service.payments_only:
+        messages.info(request, PAYMENTS_ONLY_MESSAGE)
+        return _back(service)
+    return None
+
+
 @staff_required
 @require_POST
 def contributor_add(request: HttpRequest, pk: int) -> HttpResponse:
     service = _service(request, pk)
+    if locked := _locked(request, service):
+        return locked
     form = ContributorForm(request.POST)
     if form.is_valid():
         data = form.cleaned_data
@@ -211,6 +224,8 @@ def contributor_push(request: HttpRequest, pk: int, contributor_id: int) -> Http
 @require_POST
 def contributor_excuse(request: HttpRequest, pk: int, contributor_id: int) -> HttpResponse:
     service = _service(request, pk)
+    if locked := _locked(request, service):
+        return locked
     contributor = _contributor(service, contributor_id)
     if contributor.is_coordinator:
         messages.error(request, "Quien coordina no puede quedar fuera: es quien cubre la diferencia.")
@@ -223,6 +238,8 @@ def contributor_excuse(request: HttpRequest, pk: int, contributor_id: int) -> Ht
 @require_POST
 def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
     service = _service(request, pk)
+    if locked := _locked(request, service):
+        return locked
     if request.POST.get("mode") == "equal":
         service.split_mode = FuneralService.SPLIT_EQUAL
         service.save(update_fields=["split_mode"])
@@ -251,6 +268,8 @@ def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
 @require_POST
 def manual_payment(request: HttpRequest, pk: int) -> HttpResponse:
     service = _service(request, pk)
+    if locked := _locked(request, service):
+        return locked
     form = ManualPaymentForm(request.POST, service=service)
     if form.is_valid():
         data = form.cleaned_data
@@ -268,6 +287,8 @@ def manual_payment(request: HttpRequest, pk: int) -> HttpResponse:
 @require_POST
 def service_cancel(request: HttpRequest, pk: int) -> HttpResponse:
     service = _service(request, pk)
+    if locked := _locked(request, service):
+        return locked
     if service.status in (FuneralService.SETTLED, FuneralService.CANCELLED):
         messages.error(request, "Este servicio ya está cerrado.")
     else:
@@ -364,6 +385,9 @@ def connection(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and not settings.PEY_LIVE:
         # Real pey keys never get stored outside production.
         messages.error(request, "En este ambiente los cobros son simulados y no se guardan llaves de pey.")
+        return redirect("connection")
+    if request.method == "POST" and home.connection_locked:
+        messages.info(request, "La cuenta de demostración tiene la conexión con pey fija para que el jurado siempre pueda pagar.")
         return redirect("connection")
     form = ConnectionForm(request.POST or None)
     if request.method == "POST" and form.is_valid():

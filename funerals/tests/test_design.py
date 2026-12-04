@@ -108,6 +108,7 @@ def test_seed_includes_a_jury_service_that_charges_one_peso_for_real(db, client,
     call_command("seed_demo")
     jury = FuneralService.objects.get(family_token=seed_demo.JURY_FAMILY_TOKEN)
     assert jury.is_demo is False
+    assert jury.payments_only and jury.home.connection_locked
     people = list(jury.contributors.order_by("id"))
     assert len(people) == len(seed_demo.JURY_PEOPLE) == 12
     assert {p.share_cents for p in people} == {seed_demo.JURY_SHARE_CENTS}
