@@ -153,7 +153,7 @@ def make_service(home, staff_user):
             target_home or home,
             user or staff_user,
             services.NewService(
-                deceased_name="Rosa María Treviño Garza",
+                deceased_name="Rosa María Garza de Treviño",
                 service_type="cremacion",
                 lines=[("Velación y cremación", total_cents)],
                 deposit_pct=30,

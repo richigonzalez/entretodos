@@ -212,7 +212,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
     service.save(update_fields=fields)
     messages = {
         FuneralService.COLLECTING: "El servicio está en cobro.",
-        FuneralService.CONFIRMED: f"Anticipo cubierto: el servicio quedó confirmado ({domain.format_mxn(paid)}).",
+        FuneralService.CONFIRMED: f"Se cubrió el anticipo y el servicio quedó confirmado ({domain.format_mxn(paid)}).",
         FuneralService.SETTLED: "El servicio quedó liquidado.",
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))

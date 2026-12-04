@@ -32,7 +32,7 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 4
+DEMO_VERSION = 5
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
@@ -256,7 +256,7 @@ class Command(BaseCommand):
 
         # 1. The main demo: a family halfway through, every payment channel represented.
         main = seed.service(
-            "Rosa María Treviño Garza",
+            "Rosa María Garza de Treviño",
             "cremacion",
             [("Velación y cremación", price["Velación y cremación"]), ("Arreglo floral de cempasúchil", 350_000)],
             Person("Laura Treviño", "hija", "5500000001"),
