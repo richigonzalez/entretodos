@@ -6,6 +6,13 @@
       {{ svg|safe }}
       <figcaption>QR por $0.01. Vence a las {{ test.expires_at|time:"H:i" }} h. Esperando el pago…</figcaption>
     </figure>
+    {% if not pey_live %}
+    <form class="simulator" method="post" action="{% url 'simulate_payment' test.pk %}">
+      {% csrf_token %}
+      <p>QR simulado: ningún banco puede pagarlo.</p>
+      <button class="btn btn--small" type="submit">Simular pago</button>
+    </form>
+    {% endif %}
   {% elif test.status == "failed" %}
     <p class="field-error">La prueba falló: {{ test.error_message }}</p>
   {% else %}

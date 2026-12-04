@@ -1,13 +1,50 @@
 name: CI
 
+# develop is staging, main is production. Every PR into either runs the full suite.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  branch-policy:
+    name: Branch policy
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check source and target branches
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -eu
+          work='^[a-z]{2}/(feature|fix|devops|chore|docs|refactor|test|perf)/[a-z0-9]+(-[a-z0-9]+)*$'
+          release='^release/v[0-9]+\.[0-9]+\.[0-9]+$'
+          hotfix='^hotfix/[a-z0-9]+(-[a-z0-9]+)*$'
+          bot='^dependabot/'
+          ok() { printf '%s\n' "$HEAD_REF" | grep -Eq "$1"; }
+          if [ "$BASE_REF" = "main" ]; then
+            if ok "$release" || ok "$hotfix"; then echo "OK: $HEAD_REF -> main"; exit 0; fi
+            echo "::error::Only release/vX.Y.Z (cut from develop) or hotfix/<slug> branches merge into main. Got '$HEAD_REF'."
+            exit 1
+          fi
+          if ok "$work" || ok "$release" || ok "$hotfix" || ok "$bot"; then echo "OK: $HEAD_REF -> $BASE_REF"; exit 0; fi
+          echo "::error::Name the branch {two initials}/{feature|fix|devops|chore|docs|refactor|test|perf}/{slug}, e.g. rg/feature/family-reminders. Got '$HEAD_REF'."
+          exit 1
+
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -22,19 +59,45 @@ jobs:
     env:
       DATABASE_URL: postgres://entretodos:entretodos@localhost:5432/entretodos
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt pytest-cov
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: python manage.py makemigrations --check --dry-run
-      - run: python -m pytest --cov=funerals --cov=pey --cov-report=term --cov-fail-under=90
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Lockfile matches pyproject.toml
+        run: uv lock --check
+      - run: uv sync --locked --all-groups
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run pytest --cov=funerals --cov=pey --cov-report=term --cov-fail-under=90
       - name: Production settings check
         env:
-          DJANGO_DEBUG: "0"
+          VERCEL: "1"
+          VERCEL_ENV: production
+          VERCEL_PROJECT_PRODUCTION_URL: entretodos.example
           DJANGO_SECRET_KEY: ci-only-${{ github.sha }}-not-a-real-secret-value-0123456789
-        run: python manage.py check --deploy --fail-level WARNING
+        run: uv run python manage.py check --deploy --fail-level WARNING
+      - name: Staging settings check
+        env:
+          VERCEL: "1"
+          VERCEL_ENV: preview
+          VERCEL_BRANCH_URL: entretodos-git-develop.example
+          EMAIL_REDIRECT_TO: qa@example.com
+          DJANGO_SECRET_KEY: ci-only-${{ github.sha }}-staging-not-a-real-secret-0123456789
+        run: uv run python manage.py check --deploy --fail-level WARNING
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Known vulnerabilities in locked packages
+        run: |
+          uv export --frozen --all-groups --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit --strict --require-hashes --disable-pip -r "$RUNNER_TEMP/requirements.txt"

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
 
 from config.email import email_settings
@@ -21,24 +22,69 @@ def env_bool(name: str, default: bool = False) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def env_list(name: str) -> list[str]:
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
+
+
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 DEBUG = env_bool("DJANGO_DEBUG", default=not ON_VERCEL)
+
+# Where this copy runs: "production" (main), "preview" (develop = staging), or "local".
+APP_ENV = os.environ.get("VERCEL_ENV") or os.environ.get("APP_ENV", "local")
+IS_PRODUCTION = APP_ENV == "production"
+ENV_LABELS = {"production": "Producción", "preview": "Staging", "development": "Desarrollo", "local": "Local"}
+ENV_LABEL = ENV_LABELS.get(APP_ENV, APP_ENV)
+
+# Real charges happen only in production. Staging always simulates pey; on a laptop you can opt
+# in with PEY_LIVE=1 to try a real key (pey has no sandbox, so that moves real money).
+PEY_LIVE = IS_PRODUCTION or (not ON_VERCEL and env_bool("PEY_LIVE"))
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY is required when DEBUG is off.")
     SECRET_KEY = "dev-only-insecure-key-do-not-use-in-production"  # noqa: S105 - local development only
+# Old keys still accepted for sessions and signed values while a rotation settles in.
+SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")
 
-ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
-ALLOWED_HOSTS += [".vercel.app", "localhost", "127.0.0.1", "testserver"]
+# Fernet keys for pey keys, webhook secrets and phones stored in the database. The first one
+# encrypts; every one decrypts. Without it, a key derived from SECRET_KEY is used (see crypto.py).
+FIELD_ENCRYPTION_KEYS = env_list("FIELD_ENCRYPTION_KEY") + env_list("FIELD_ENCRYPTION_KEY_FALLBACKS")
+for _key in FIELD_ENCRYPTION_KEYS:
+    try:
+        Fernet(_key)
+    except ValueError as exc:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY must be a Fernet key (32 url-safe base64-encoded bytes).") from exc
 
 # Public base URL used in links sent to families (WhatsApp, payment links, webhooks).
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
-if not SITE_URL and os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"):
-    SITE_URL = "https://" + os.environ["VERCEL_PROJECT_PRODUCTION_URL"]
+if not SITE_URL:
+    _own_url = os.environ.get("VERCEL_BRANCH_URL") if APP_ENV == "preview" else os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")
+    SITE_URL = f"https://{_own_url}" if _own_url else ""
 
-CSRF_TRUSTED_ORIGINS = [o for o in [SITE_URL] if o] + ["https://*.vercel.app"]
+
+def _host(url: str) -> str:
+    return url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+
+
+# Only the hosts this deployment is actually served from: its public URL plus the URLs Vercel
+# assigns to it (the cron calls one of them).
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") + [
+    host
+    for host in (
+        _host(SITE_URL),
+        os.environ.get("VERCEL_URL", ""),
+        os.environ.get("VERCEL_BRANCH_URL", ""),
+        os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", ""),
+    )
+    if host
+]
+if not ON_VERCEL:
+    ALLOWED_HOSTS += ["localhost", "127.0.0.1", "[::1]", "testserver"]
+
+# Same-origin POSTs pass Django's Origin check on their own; this only covers SITE_URL when it
+# differs from the host that served the form (for example behind a custom domain).
+CSRF_TRUSTED_ORIGINS = [SITE_URL] if SITE_URL.startswith("https://") else []
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -75,6 +121,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "funerals.context.staff_context",
+                "funerals.context.environment",
             ],
         },
     },
@@ -144,7 +191,7 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 SECURE_HSTS_SECONDS = 0 if DEBUG else 60 * 60 * 24 * 180
 SECURE_SSL_REDIRECT = not DEBUG  # Vercel terminates TLS and forwards X-Forwarded-Proto.
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
@@ -163,6 +210,17 @@ globals().update(email_settings(os.environ))
 # notices addressed there go to DEMO_INBOX instead, or are skipped when it is empty.
 DEMO_EMAIL_DOMAIN = "entretodos.mx"
 DEMO_INBOX = os.environ.get("DEMO_INBOX", "")
+# Staging sends every email to one inbox, marked in the subject, so testers never mail real people.
+EMAIL_REDIRECT_TO = env_list("EMAIL_REDIRECT_TO")
+EMAIL_SUBJECT_PREFIX = os.environ.get("EMAIL_SUBJECT_PREFIX", "")
+if ON_VERCEL and not IS_PRODUCTION and not EMAIL_REDIRECT_TO:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"  # fail safe: log instead of mailing real people
+
+# Failed sign-ins allowed per account and per address before a short lockout.
+LOGIN_MAX_FAILURES = 5
+LOGIN_MAX_FAILURES_PER_IP = 20
+LOGIN_LOCK_SECONDS = 15 * 60
+SIGNUPS_PER_HOUR_PER_IP = 5
 
 LOGGING = {
     "version": 1,

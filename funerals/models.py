@@ -61,6 +61,8 @@ class FuneralHome(models.Model):
 
     @property
     def connection_state(self) -> str:
+        if not settings.PEY_LIVE:
+            return "simulated"
         if not self.pey_api_key_enc:
             return "disconnected"
         if not self.pey_webhook_secret_enc or not self.last_webhook_at:
@@ -275,6 +277,11 @@ class PaymentRequest(models.Model):
     @property
     def is_live(self) -> bool:
         return self.status == self.PENDING and (self.expires_at is None or self.expires_at > timezone.now())
+
+    @property
+    def channel_phrase(self) -> str:
+        """How the channel reads inside a sentence: "con código QR"."""
+        return {self.PUSH: "solicitud CoDi al celular", self.QR: "código QR", self.LINK: "tarjeta"}[self.channel]
 
 
 class Payment(models.Model):

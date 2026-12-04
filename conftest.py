@@ -70,6 +70,10 @@ def _test_settings(settings):
     settings.PEY_BASE_URL = PEY_URL
     settings.CRON_SECRET = "cron-secret-for-tests"
     settings.SITE_URL = "https://entretodos.test"
+    # Tests describe production behavior; simulated-payment tests switch this off themselves.
+    settings.PEY_LIVE = True
+    settings.EMAIL_REDIRECT_TO = []
+    settings.EMAIL_SUBJECT_PREFIX = ""
     settings.STORAGES = {
         "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},

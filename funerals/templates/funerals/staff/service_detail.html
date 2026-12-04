@@ -81,6 +81,21 @@
       <a class="btn btn--whatsapp btn--block" href="{{ family_whatsapp }}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
     </section>
 
+    {% if simulated_requests %}
+    <section class="side-card side-card--simulator">
+      <h2>Cobros simulados</h2>
+      <p class="hint">En {{ env_label|lower }} ningún banco recibe estos cobros. Márcalos como pagados para probar lo que sigue.</p>
+      <ul class="sim-list">
+        {% for r in simulated_requests %}
+        <li>
+          <span>{{ r.contributor.name|default:"Familia" }}, {{ r.amount_cents|mxn_short }} con {{ r.channel_phrase }}</span>
+          <form method="post" action="{% url 'simulate_payment' r.pk %}">{% csrf_token %}<button class="btn btn--small" type="submit">Simular pago</button></form>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
     {% if service.is_open %}
     <details class="side-card disclosure">
       <summary>Registrar un pago en mostrador</summary>
@@ -114,7 +129,7 @@
     </section>
 
     <section class="side-card side-card--quiet">
-      <form method="post" action="{% url 'service_sync' service.pk %}">{% csrf_token %}<button class="btn btn--quiet btn--block" type="submit">Consultar pagos en pey</button></form>
+      {% if pey_live %}<form method="post" action="{% url 'service_sync' service.pk %}">{% csrf_token %}<button class="btn btn--quiet btn--block" type="submit">Consultar pagos en pey</button></form>{% endif %}
       {% if service.is_open %}
       <form method="post" action="{% url 'service_cancel' service.pk %}" data-confirm="¿Cancelar el servicio? Ya no se aceptarán pagos y los recibidos quedarán como saldo a devolver.">{% csrf_token %}<button class="linklike linklike--danger" type="submit">Cancelar servicio</button></form>
       {% endif %}

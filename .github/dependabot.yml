@@ -1,0 +1,30 @@
+# Weekly update PRs into develop (staging); they reach production with the next release.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Mexico_City
+    open-pull-requests-limit: 5
+    groups:
+      django:
+        patterns: ["django", "psycopg*", "dj-database-url", "whitenoise"]
+      dev-tools:
+        dependency-type: development
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Mexico_City
+    commit-message:
+      prefix: ci

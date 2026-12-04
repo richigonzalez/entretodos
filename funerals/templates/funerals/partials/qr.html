@@ -11,4 +11,11 @@
       {% if req.expires_at %}<span class="muted">Vigente hasta el {{ req.expires_at|date:"j \d\e F, H:i"|lower }}&nbsp;h.</span>{% endif %}
     </figcaption>
   </figure>
+  {% if not pey_live %}
+  <form class="simulator" method="post" action="{% url 'contributor_simulate' contributor.token %}">
+    {% csrf_token %}
+    <p>Este QR es simulado: ninguna app de banco puede pagarlo.</p>
+    <button class="btn btn--small" type="submit">Simular pago</button>
+  </form>
+  {% endif %}
 {% endif %}

@@ -25,6 +25,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <a class="skip" href="#contenido">Saltar al contenido</a>
+  {% if not pey_live %}<p class="env-banner" role="note"><strong>{{ env_label }}.</strong> Los cobros son simulados: ningún banco los recibe y no se mueve dinero.</p>{% endif %}
   {% block body %}{% endblock %}
 </body>
 </html>

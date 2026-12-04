@@ -8,6 +8,10 @@
   </div>
 </div>
 
+{% if not pey_live %}
+<p class="callout callout--spaced">En {{ env_label|lower }} no hay conexión con pey: cada cobro es simulado y se marca como pagado con el botón «Simular pago». Las llaves de pey solo se capturan en producción.</p>
+<div class="connection-grid">
+{% else %}
 <ol class="steps">
   <li class="step{% if home.is_connected %} step--done{% endif %}">
     <h2>Pega tu API key</h2>
@@ -38,15 +42,16 @@
       <div class="form-actions"><button class="btn btn--primary" type="submit">Guardar</button></div>
     </form>
   </section>
+{% endif %}
 
   <section class="block">
     <h2>Prueba</h2>
     <div id="test-slot">
       {% include "funerals/staff/partials/connection_test.html" %}
     </div>
-    {% if home.is_connected %}
+    {% if home.is_connected or not pey_live %}
     <button class="btn" type="button" hx-post="{% url 'connection_test' %}" hx-target="#test-slot">Generar QR de prueba</button>
-    <form method="post" action="{% url 'reconcile' %}" class="inline-form">{% csrf_token %}<button class="linklike" type="submit">Buscar pagos de los últimos 7 días</button></form>
+    {% if pey_live %}<form method="post" action="{% url 'reconcile' %}" class="inline-form">{% csrf_token %}<button class="linklike" type="submit">Buscar pagos de los últimos 7 días</button></form>{% endif %}
     {% else %}
     <p class="muted">Guarda primero tu API key.</p>
     {% endif %}
