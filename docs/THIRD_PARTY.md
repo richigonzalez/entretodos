@@ -1,6 +1,6 @@
 # Componentes de terceros
 
-Todo el código de EntreTodos se escribió durante el hackatón (primer commit: 3 de diciembre de 2026); no reutiliza código propio anterior. Usa estos componentes de terceros, todos con licencia abierta o como servicio:
+Todo el código de EntreTodos se escribió durante el hackatón y no reutiliza código propio anterior. El primer commit (3 de diciembre de 2026) ya trae la primera versión completa porque se escribió con Claude Code a partir de `SPEC.md`, el plan del 2 de diciembre; el historial muestra cada cambio posterior. Usa estas bibliotecas de código abierto y estos servicios externos:
 
 **Bibliotecas (versiones exactas en `uv.lock`)**
 
@@ -18,7 +18,7 @@ Todo el código de EntreTodos se escribió durante el hackatón (primer commit: 
 | htmx | 2.0.11 | 0BSD | Actualizaciones en vivo sin recargar |
 | pytest, pytest-django, pytest-cov, Ruff | ver `uv.lock` | MIT / BSD | Pruebas y estilo (solo desarrollo) |
 
-Además vienen, fijadas en `uv.lock`, sus dependencias indirectas, todas de código abierto: Pillow (MIT-CMU), certifi (MPL-2.0), psycopg-binary (LGPL-3.0, incluye libpq y OpenSSL), fonttools, httpcore, h11, anyio, idna, asgiref, sqlparse, cffi, pycparser, typing-extensions y tzdata.
+Además vienen, fijadas en `uv.lock`, sus dependencias indirectas, todas de código abierto: Pillow (MIT-CMU), certifi (MPL-2.0), psycopg-binary (LGPL-3.0, incluye libpq y OpenSSL), fonttools, httpcore, h11, anyio, idna, asgiref, sqlparse, cffi, pycparser, typing-extensions y tzdata; y, solo en desarrollo, coverage, pluggy, iniconfig, packaging, Pygments y colorama.
 
 **Tipografías:** Funnel Display y Atkinson Hyperlegible Next, ambas con SIL Open Font License 1.1 (licencias incluidas en `funerals/static/funerals/fonts/`).
 
