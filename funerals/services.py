@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from pey.client import PeyClient, PeyError, PeyUnavailable
@@ -32,6 +32,8 @@ EXPIRY_GRACE = timedelta(seconds=60)
 RESYNC_AFTER = timedelta(seconds=30)
 LINK_RESYNC_WINDOW = timedelta(hours=24)
 DEMO_REF_PREFIX = "demo-"
+DEMO_CLOCK_STEP = timedelta(minutes=10)
+JURY_ROUND_GRACE = timedelta(minutes=15)
 TEST_CHARGE_CENTS = 1
 
 
@@ -222,7 +224,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
 def staff_recipients(home: FuneralHome) -> list[str]:
     demo_suffix = f"@{settings.DEMO_EMAIL_DOMAIN}"
     recipients: list[str] = []
-    for membership in home.memberships.select_related("user"):
+    for membership in home.memberships.select_related("user").order_by("id"):  # stable: owner first
         email = membership.user.email.strip()
         if email.lower().endswith(demo_suffix):
             email = settings.DEMO_INBOX
@@ -697,3 +699,95 @@ def start_connection_test(home: FuneralHome) -> PaymentRequest:
     req.expires_at = timezone.now() + timedelta(minutes=10)
     req.save(update_fields=["pey_qr_id", "qr_string", "expires_at"])
     return req
+
+
+# ---------------------------------------------------------------- keeping the demo usable
+
+
+def advance_demo_clock(home: FuneralHome, now: datetime | None = None) -> timedelta | None:
+    """Moves every date of the fictional demo forward by the time since it was last moved.
+
+    The demo is seeded once, but the jury opens it days later: without this, wakes would read
+    as past and the service "just opened" as a week old. Real payments are never touched; the
+    jury's service only has its wake moved, so it always reads as upcoming.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        locked = FuneralHome.objects.select_for_update().get(pk=home.pk)
+        if locked.demo_clock_at is None or now - locked.demo_clock_at < DEMO_CLOCK_STEP:
+            return None
+        delta = now - locked.demo_clock_at
+
+        def later(*fields: str) -> dict:
+            return {field: F(field) + delta for field in fields}  # NULL stays NULL
+
+        demo = FuneralService.objects.filter(home=locked, is_demo=True)
+        demo.update(**later("created_at", "wake_starts_at", "payment_deadline_at", "confirmed_at", "settled_at"))
+        Contributor.objects.filter(service__in=demo).update(**later("created_at"))
+        PaymentRequest.objects.filter(service__in=demo).update(**later("created_at", "expires_at", "last_synced_at"))
+        Payment.objects.filter(service__in=demo).update(**later("paid_at", "created_at"))
+        Activity.objects.filter(service__in=demo).update(**later("created_at"))
+        FuneralService.objects.filter(home=locked, payments_only=True).update(**later("wake_starts_at"))
+        locked.demo_clock_at = now
+        locked.save(update_fields=["demo_clock_at"])
+    return delta
+
+
+def renew_jury_round(service: FuneralService, now: datetime | None = None) -> FuneralService | None:
+    """Once the jury's service is fully paid, opens an identical one on the same links.
+
+    The paid round keeps its payments and history under renamed links. Whoever paid last had
+    JURY_ROUND_GRACE to see their receipt before the links move to the new round.
+    """
+    now = now or timezone.now()
+    if not service.payments_only or service.status != FuneralService.SETTLED:
+        return None
+    if service.settled_at is None or service.settled_at > now - JURY_ROUND_GRACE:
+        return None
+    with transaction.atomic():
+        old = FuneralService.objects.select_for_update().get(pk=service.pk)
+        if old.family_token != service.family_token:
+            return None  # another request already renewed it
+        round_number = FuneralService.objects.filter(home=old.home, payments_only=True).count()
+        suffix = f"-r{round_number}"
+        people = list(old.contributors.order_by("id"))
+        tokens = [person.token for person in people]
+        family_token = old.family_token
+        old.family_token = f"{family_token}{suffix}"
+        old.save(update_fields=["family_token"])
+        for person in people:
+            person.token = f"{person.token}{suffix}"
+            person.save(update_fields=["token"])
+
+        coordinator = next((p for p in people if p.role == Contributor.COORDINATOR), people[0])
+        lines = [(item.description, item.amount_cents) for item in old.line_items.all()]
+        deposit_pct = round(old.deposit_required_cents * 100 / old.total_cents) if old.total_cents else 30
+        new = FuneralService.objects.create(
+            home=old.home,
+            folio=next_folio(old.home),
+            advisor=old.advisor,
+            deceased_name=old.deceased_name,
+            service_type=old.service_type,
+            wake_location=old.wake_location,
+            wake_starts_at=old.wake_starts_at,
+            notes_for_family=old.notes_for_family,
+            total_cents=old.total_cents,
+            deposit_required_cents=domain.deposit_from_pct(old.total_cents, deposit_pct),
+            family_token=family_token,
+            payments_only=True,
+            status=FuneralService.COLLECTING,
+        )
+        LineItem.objects.bulk_create([LineItem(service=new, description=d, amount_cents=a) for d, a in lines])
+        for person, token in zip(people, tokens, strict=True):
+            Contributor.objects.create(
+                service=new,
+                name=person.name,
+                relationship=person.relationship,
+                role=Contributor.COORDINATOR if person is coordinator else Contributor.CONTRIBUTOR,
+                token=token,
+            )
+        recompute_shares(new)
+        log_activity(
+            new, "EntreTodos", "created", f"Nueva ronda de prueba por {domain.format_mxn(new.total_cents)}: la anterior quedó liquidada."
+        )
+    return new

@@ -13,9 +13,10 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 
 from .. import services
-from ..models import FuneralService
+from ..models import FuneralHome, FuneralService
 
 REFRESH_EVERY_SECONDS = 15
+DEMO_CLOCK_CHECK_SECONDS = 60
 
 
 def staff_required(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
@@ -33,8 +34,23 @@ def staff_required(view: Callable[..., HttpResponse]) -> Callable[..., HttpRespo
     return login_required(wrapper)
 
 
+def keep_demo_current(home: FuneralHome) -> bool:
+    """Brings the demo's fictional dates up to now. True when they moved."""
+    if home.demo_clock_at is None or not cache.add(f"demo-clock:{home.pk}", 1, DEMO_CLOCK_CHECK_SECONDS):
+        return False
+    return services.advance_demo_clock(home) is not None
+
+
+def current_jury_service(service: FuneralService) -> FuneralService:
+    """The jury's links always lead to an open round: a fully paid one is renewed on the next visit."""
+    renewed = services.renew_jury_round(service) if service.payments_only else None
+    return renewed or service
+
+
 def maybe_refresh(service: FuneralService) -> None:
     """Throttled lazy maintenance (resync + expiry); serverless has no background worker."""
+    if keep_demo_current(service.home):
+        service.refresh_from_db()
     if service.is_open and cache.add(f"refresh:{service.pk}", 1, REFRESH_EVERY_SECONDS):
         services.refresh_service(service)
 

@@ -384,7 +384,8 @@ class Command(BaseCommand):
         FuneralService.objects.filter(pk=jury.pk).update(
             family_token=JURY_FAMILY_TOKEN, payments_only=True, status=FuneralService.COLLECTING
         )
-        FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True)
+        # Fixed pey connection, and fictional dates that keep moving with the calendar (see advance_demo_clock).
+        FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True, demo_clock_at=now)
         for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
             Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
 
