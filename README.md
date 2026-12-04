@@ -64,7 +64,7 @@ uv run python manage.py runserver
 
 Demo local: `http://127.0.0.1:8000/a/demo-aportacion/` (familiar), `/f/demo-familia/` (coordinadora, últimos dígitos `0001`), panel con `demo@entretodos.mx`.
 
-La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. En staging se recrea en cada deploy; en producción solo si se pone `SEED_DEMO=1` para un deploy (y solo cuando cambia `DEMO_VERSION`). Al recrearse conserva la conexión con pey de la funeraria demo.
+La demo trae siete servicios ficticios: uno a la mitad con pagos por CoDi, QR, tarjeta y en mostrador, un familiar autorizando en su banco y otra excluida; uno recién abierto, un borrador, uno confirmado con montos personalizados y un pago de más, dos liquidados y uno cancelado con saldo a devolver. Además trae el servicio de prueba para el jurado (`/f/jurado/`): doce familiares sin celular registrado, cada uno con una parte de $1.00 que **sí se cobra con CoDi** (QR o solicitud a tu propio número); al cuarto pago se confirma y al doceavo se liquida. En staging se recrea en cada deploy; en producción solo si se pone `SEED_DEMO=1` para un deploy (y solo cuando cambia `DEMO_VERSION`). Al recrearse conserva la conexión con pey de la funeraria demo.
 
 ## Pruebas y calidad
 
