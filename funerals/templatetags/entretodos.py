@@ -56,5 +56,5 @@ def when(value) -> str:
     local = timezone.localtime(value)
     hour = local.strftime("%H:%M")
     if local.date() == timezone.localdate():
-        return f"a las {hour} h"
-    return f"el {date_format(local, 'j \\d\\e F').lower()} a las {hour} h"
+        return f"a las {hour}\u00a0h"  # the "h" never wraps alone onto the next line
+    return f"el {date_format(local, 'j \\d\\e F').lower()} a las {hour}\u00a0h"
