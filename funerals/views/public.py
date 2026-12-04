@@ -90,22 +90,23 @@ def _contributor_state(contributor: Contributor) -> dict:
     service = contributor.service
     contributor.refresh_from_db()
     pending = contributor.pending_cents
+    given = contributor.paid_cents
     live_push = next(
         (r for r in contributor.requests.filter(channel=PaymentRequest.PUSH, status=PaymentRequest.PENDING) if r.is_live), None
     )
-    if contributor.excused and pending == 0:
-        state = "excused"
-    elif contributor.share_cents > 0 and pending == 0:
+    if given > 0 and not live_push:
         state = "paid"
-    elif not service.is_open:
+    elif not service.is_open or service.pending_cents <= 0:
         state = "closed"
     elif live_push:
         state = "waiting"
+    elif contributor.excused:
+        state = "excused"
     else:
         state = "open"
     payments = list(contributor.payments.order_by("-paid_at"))
     simulated = None
-    if not settings.PEY_LIVE and state in ("open", "waiting"):
+    if not settings.PEY_LIVE and state != "closed":
         simulated = next((r for r in contributor.requests.filter(status=PaymentRequest.PENDING) if r.is_live), None)
     return {
         "contributor": contributor,
@@ -113,6 +114,8 @@ def _contributor_state(contributor: Contributor) -> dict:
         "home": service.home,
         "state": state,
         "pending_cents": pending,
+        "given_cents": given,
+        "room_cents": service.pending_cents if service.is_open else 0,
         "live_push": live_push,
         "payments": payments,
         "progress": presenters.progress_for(service),
@@ -131,14 +134,16 @@ def contributor_page(request: HttpRequest, token: str) -> HttpResponse:
         rows, me=contributor, show_names=service.show_names_to_family, show_amounts=service.show_amounts_to_family
     )
     context["candles_label"] = presenters.candles_label(rows)
-    context["push_form"] = PushForm()
+    context["push_form"] = PushForm(initial={"amount": context["pending_cents"] or None})
     context["card_return"] = request.GET.get("pago") == "tarjeta"
     context["version"] = _state_version(context)
     return render(request, "funerals/contributor.html", context)
 
 
 def _state_version(context: dict) -> str:
-    return f"{context['state']}-{context['pending_cents']}"
+    # Only what changes this person's own page: a payment from someone else must not reload it
+    # while they are typing an amount.
+    return f"{context['state']}-{context['given_cents']}"
 
 
 @require_GET
@@ -162,13 +167,15 @@ def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
         messages.error(request, "Se enviaron muchas solicitudes desde esta conexión. Paga con el código QR o inténtalo en una hora.")
     elif form.is_valid():
         try:
-            services.request_push(contributor, "aportante", phone=form.cleaned_data["phone"] or None)
+            services.request_push(
+                contributor, "aportante", phone=form.cleaned_data["phone"] or None, amount_cents=form.cleaned_data["amount"]
+            )
         except services.DemoService as exc:
             messages.info(request, str(exc))
         except (services.NotAllowed, services.PaymentServiceDown) as exc:
             messages.error(request, str(exc))
     else:
-        messages.error(request, form.errors["phone"][0])
+        messages.error(request, next(iter(form.errors.values()))[0])
     return redirect(contributor.get_absolute_url())
 
 
@@ -176,8 +183,12 @@ def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
 def contributor_qr(request: HttpRequest, token: str) -> HttpResponse:
     contributor = _contributor(token)
     context: dict = {"contributor": contributor}
+    form = PushForm(request.POST)
+    if not form.is_valid() and "amount" in form.errors:
+        context["error"] = form.errors["amount"][0]
+        return render(request, "funerals/partials/qr.html", context)
     try:
-        req = services.request_qr(contributor.service, "aportante", contributor=contributor)
+        req = services.request_qr(contributor.service, "aportante", contributor=contributor, amount_cents=form.cleaned_data.get("amount"))
         context.update(req=req, svg=presenters.qr_svg(req.qr_string, f"QR CoDi por {req.amount_cents / 100:.2f} pesos"))
     except services.DemoService as exc:
         context["notice"] = str(exc)
@@ -186,13 +197,19 @@ def contributor_qr(request: HttpRequest, token: str) -> HttpResponse:
     return render(request, "funerals/partials/qr.html", context)
 
 
-@require_GET
+@require_POST
 def contributor_card(request: HttpRequest, token: str) -> HttpResponse:
-    """Creates (or reuses) a pey payment link and sends the payer there."""
+    """Creates (or reuses) a pey payment link for the chosen amount and sends the payer there."""
     contributor = _contributor(token)
     page = request.build_absolute_uri(contributor.get_absolute_url())
+    form = PushForm(request.POST)
+    if not form.is_valid() and "amount" in form.errors:
+        messages.error(request, form.errors["amount"][0])
+        return redirect(contributor.get_absolute_url())
     try:
-        req = services.request_link(contributor, "aportante", success_url=f"{page}?pago=tarjeta", back_url=page)
+        req = services.request_link(
+            contributor, "aportante", success_url=f"{page}?pago=tarjeta", back_url=page, amount_cents=form.cleaned_data.get("amount")
+        )
     except services.DemoService as exc:
         messages.info(request, str(exc))
         return redirect(contributor.get_absolute_url())

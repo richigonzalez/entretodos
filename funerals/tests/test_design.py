@@ -364,9 +364,14 @@ def test_demo_mother_is_renamed_in_place_without_touching_real_services():
 
 
 def test_sheet_links_do_not_repaint_buttons():
-    """«Pagar mi parte» is a .btn--primary inside .sheet: a bare `.sheet a` colour made it luto on luto."""
+    """A .btn inside .sheet keeps its colours: a bare `.sheet a` colour once made a primary button luto on luto."""
     from pathlib import Path
 
     css = (Path(__file__).resolve().parents[1] / "static/funerals/css/app.css").read_text()
     assert ".sheet a { color" not in css
     assert ".sheet a:not(.btn) { color: var(--luto); }" in css
+    # Same trap one level up: the dark page painted «Enviar por WhatsApp» cera on the light sheet,
+    # and the receipt link luto on the dark "paid" sheet.
+    assert ".noche a { color" not in css
+    assert ".noche a:not(.btn) { color: var(--cera); }" in css
+    assert ".sheet--paid a:not(.btn) { color: var(--flama-hot); }" in css

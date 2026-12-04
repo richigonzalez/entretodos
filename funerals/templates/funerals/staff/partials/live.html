@@ -6,9 +6,9 @@
   </div>
 
   <table class="people-table">
-    <caption class="visually-hidden">Familiares y su parte</caption>
+    <caption class="visually-hidden">Familiares, lo sugerido y lo que cooperó cada quien</caption>
     <thead>
-      <tr><th scope="col">Familiar</th><th scope="col" class="num">Parte</th><th scope="col" class="num">Pagado</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr>
+      <tr><th scope="col">Familiar</th><th scope="col" class="num">Sugerido</th><th scope="col" class="num">Cooperó</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr>
     </thead>
     <tbody>
       {% for p in people %}{% with row=p.row c=p.row.contributor %}
@@ -22,7 +22,7 @@
           </span>
           </div>
         </th>
-        <td class="num">{% if row.state == "excused" %}<span class="muted">—</span>{% else %}{{ c.share_cents|mxn }}{% endif %}</td>
+        <td class="num">{% if c.excused %}<span class="muted">—</span>{% else %}{{ c.share_cents|mxn }}{% endif %}</td>
         <td class="num">{{ row.paid_cents|mxn }}</td>
         <td><span class="chip chip--{{ row.state }}">{{ row.state_label }}</span></td>
         <td class="actions"><div class="actions__inner">

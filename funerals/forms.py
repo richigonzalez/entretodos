@@ -38,7 +38,8 @@ class MoneyField(forms.CharField):
 
     def prepare_value(self, value: Any) -> Any:
         if isinstance(value, int):
-            return f"{value / 100:.2f}"
+            pesos, cents = divmod(value, 100)
+            return f"{pesos:,}" if not cents else f"{pesos:,}.{cents:02d}"
         return value
 
 
@@ -97,6 +98,12 @@ class ServiceForm(forms.Form):
     )
     deposit_pct = forms.IntegerField(label="Anticipo para confirmar (%)", min_value=0, max_value=100)
     payment_deadline_at = forms.DateTimeField(label="Fecha límite del anticipo", required=False, widget=DateTimeLocalInput())
+    settle_by_at = forms.DateTimeField(
+        label="Liquidar antes de",
+        required=False,
+        widget=DateTimeLocalInput(),
+        help_text="Por ejemplo, la salida del cortejo. Hasta entonces, lo que cooperen otras personas baja lo que falta.",
+    )
     wake_location = forms.CharField(label="Lugar de la velación", max_length=200, required=False)
     wake_starts_at = forms.DateTimeField(label="Inicio de la velación", required=False, widget=DateTimeLocalInput())
     notes_for_family = forms.CharField(
@@ -150,7 +157,14 @@ class ContributorForm(forms.Form):
 
 
 class PushForm(forms.Form):
+    """One form for every way to pay: the amount someone chooses, and their phone for CoDi."""
+
+    amount = MoneyField(label="¿Con cuánto quieres cooperar?", required=False)
     phone = PhoneField(label="Tu celular", required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["amount"].widget.attrs.update({"placeholder": "", "aria-describedby": "amount-hint"})
 
 
 class FamilyAccessForm(forms.Form):

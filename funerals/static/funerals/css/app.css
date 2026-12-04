@@ -151,7 +151,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
 .chip--partial { background: #F4EDDF; color: #6A5634; box-shadow: none; }
 .chip--confirmed { background: var(--luto-tint); color: var(--luto-deep); box-shadow: none; }
 .chip--cancelled { background: var(--danger-tint); color: var(--danger); box-shadow: none; }
-.chip--excused { background: transparent; text-decoration: line-through; }
+.chip--excess { background: var(--danger-tint); color: var(--danger); box-shadow: none; font-size: var(--step--1); }
+.chip--excused { background: transparent; color: var(--ink-soft); }
 
 .notices { margin-bottom: 1.25rem; display: grid; gap: 0.5rem; }
 .notice { margin: 0; padding: 0.8rem 1rem; border-radius: 12px; background: var(--paper); color: var(--ink); border-left: 4px solid var(--luto); box-shadow: 0 8px 24px -16px rgba(31, 23, 36, 0.45); }
@@ -265,7 +266,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
   color: var(--cera);
   min-height: 100vh;
 }
-.noche a { color: var(--cera); }
+.noche a:not(.btn) { color: var(--cera); } /* buttons keep their own colours: «Enviar por WhatsApp» was cera on a light sheet */
 .noche .meter__track { background: rgba(246, 238, 228, 0.14); }
 .noche .meter__tick { background: var(--cera); }
 .noche .meter__tick.is-met { background: var(--flama); }
@@ -305,9 +306,16 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--l
 .sheet__done { text-align: center; padding: 0.5rem 0 0.25rem; }
 .sheet__done .veladora { margin: 0.75rem auto 1rem; display: block; --v-glass: rgba(246, 238, 228, 0.07); }
 .sheet--paid { background: var(--noche-raise); color: var(--cera); box-shadow: inset 0 0 0 1px var(--cera-line); --v-glass: rgba(246, 238, 228, 0.07); --v-glass-line: rgba(246, 238, 228, 0.42); --v-wax-on: #F6EEE4; --v-wick: #2A1E2F; }
-.sheet--paid a { color: var(--flama-hot); }
+.sheet--paid a:not(.btn) { color: var(--flama-hot); } /* beats .sheet a:not(.btn): luto on noche was unreadable */
 .sheet--paid .muted { color: var(--cera-soft); }
 .pay-form { margin-top: 1.25rem; }
+.money { position: relative; }
+.money__sign { position: absolute; left: 0.9rem; top: 50%; transform: translateY(-52%); font-family: var(--display); font-weight: 600; font-size: var(--step-2); color: var(--ink-soft); pointer-events: none; }
+.money input { min-height: 56px; padding-left: 2.05rem; font-family: var(--display); font-weight: 600; font-size: var(--step-2); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.field--amount label { font-size: var(--step-0); }
+.sheet--paid .disclosure { margin-top: 1.25rem; padding: 0.9rem 1.1rem 1.1rem; border-radius: 18px; background: var(--sheet); color: var(--ink); text-align: left; }
+.sheet--paid .disclosure .hint, .sheet--paid .disclosure .muted { color: var(--ink-soft); }
+.sheet--paid .disclosure a:not(.btn) { color: var(--luto); }
 .pay-form .field { margin-bottom: 0.9rem; }
 .pay-form .hint { margin-top: 0.65rem; }
 .pay-alt { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }

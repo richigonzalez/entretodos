@@ -114,6 +114,7 @@ def service_new(request: HttpRequest) -> HttpResponse:
                     wake_location=data["wake_location"],
                     wake_starts_at=data["wake_starts_at"],
                     notes_for_family=data["notes_for_family"],
+                    settle_by=data["settle_by_at"],
                 ),
             )
         except services.NotAllowed as exc:

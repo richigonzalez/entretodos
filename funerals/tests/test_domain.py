@@ -1,7 +1,7 @@
 import pytest
 
 from funerals import domain
-from funerals.domain import Member, allocate, compute_shares, next_status
+from funerals.domain import Member, compute_shares, next_status, split_overflow
 
 
 @pytest.mark.parametrize(
@@ -63,37 +63,48 @@ def test_equal_split_gives_leftover_cents_to_coordinator():
     assert sum(shares.values()) == 1000
 
 
-def test_equal_split_respects_fully_paid_members():
-    m = [
-        Member(0, True, paid_cents=0, current_share_cents=500),
-        Member(1, False, paid_cents=500, current_share_cents=500),
-        Member(2, False, paid_cents=100, current_share_cents=500),
-    ]
-    shares = compute_shares(2100, m)  # total grew by 600
-    assert shares[1] == 500, "fully paid member is not charged more"
-    assert shares[0] + shares[2] == 1600
-    assert shares == {0: 800, 1: 500, 2: 800}
+def test_whoever_gave_anything_keeps_their_suggestion_and_a_shortfall_is_not_pushed_onto_others():
+    m = [Member(0, True, current_share_cents=500), Member(1, False, paid_cents=200, current_share_cents=500), Member(2, False)]
+    shares = compute_shares(1500, m, collected_cents=200)
+    assert shares == {0: 500, 1: 500, 2: 500}, "nobody is suggested more because someone gave less"
 
 
-def test_excused_members_owe_only_what_they_paid():
+def test_giving_more_than_suggested_lowers_what_is_suggested_to_the_rest():
+    m = [Member(0, True), Member(1, False, paid_cents=800, current_share_cents=500), Member(2, False)]
+    assert compute_shares(1500, m, collected_cents=800) == {0: 350, 1: 500, 2: 350}
+
+
+def test_money_from_outside_the_family_lowers_every_open_suggestion():
+    assert compute_shares(1500, members(3), collected_cents=600) == {0: 300, 1: 300, 2: 300}
+    assert compute_shares(1500, members(3), collected_cents=1500) == {0: 0, 1: 0, 2: 0}
+
+
+def test_excused_members_are_suggested_nothing_and_keep_what_they_gave():
     m = [Member(0, True), Member(1, False, excused=True, paid_cents=200), Member(2, False, excused=True)]
-    assert compute_shares(1000, m) == {0: 800, 1: 200, 2: 0}
+    assert compute_shares(1000, m, collected_cents=200) == {0: 800, 1: 200, 2: 0}
 
 
-def test_everyone_paid_and_total_grew_goes_to_coordinator():
+def test_total_grows_after_everyone_gave_nobody_is_assigned_the_difference():
     m = [Member(0, True, paid_cents=500, current_share_cents=500), Member(1, False, paid_cents=500, current_share_cents=500)]
-    assert compute_shares(1200, m) == {0: 700, 1: 500}
+    assert compute_shares(1200, m, collected_cents=1000) == {0: 500, 1: 500}
 
 
-def test_custom_split_coordinator_absorbs_difference():
+def test_custom_suggestions_coordinator_gets_the_rest():
     m = [
         Member(0, True),
         Member(1, False, custom_share_cents=3000),
         Member(2, False, custom_share_cents=2000),
         Member(3, False, excused=True, custom_share_cents=9999, paid_cents=100),
     ]
-    shares = compute_shares(10_000, m, "custom")
-    assert shares == {0: 4900, 1: 3000, 2: 2000, 3: 100}
+    shares = compute_shares(10_000, m, "custom", collected_cents=100)
+    assert shares == {0: 4950, 1: 2970, 2: 1980, 3: 100}, "the excused relative's $1 lowers everyone else a little"
+
+
+def test_custom_suggestions_shrink_in_proportion_when_money_arrives():
+    m = [Member(0, True), Member(1, False, custom_share_cents=6000), Member(2, False, custom_share_cents=2000)]
+    shares = compute_shares(10_000, m, "custom", collected_cents=5000)
+    assert shares == {0: 1000, 1: 3000, 2: 1000}
+    assert sum(shares.values()) == 5000
 
 
 def test_custom_split_never_negative_for_coordinator():
@@ -104,15 +115,15 @@ def test_custom_split_never_negative_for_coordinator():
 def test_shares_empty_and_overpaid():
     assert compute_shares(1000, []) == {}
     m = [Member(0, True, excused=True, paid_cents=2000), Member(1, False)]
-    assert compute_shares(1000, m) == {0: 2000, 1: 0}
+    assert compute_shares(1000, m, collected_cents=1000) == {0: 2000, 1: 0}
 
 
 @pytest.mark.parametrize(
-    ("amount", "share", "applied_before", "expected"),
-    [(500, 500, 0, (500, 0)), (700, 500, 0, (500, 200)), (300, 500, 0, (300, 0)), (300, 500, 400, (100, 200)), (100, 500, 500, (0, 100))],
+    ("amount", "collected_before", "total", "expected"),
+    [(500, 0, 1000, (500, 0)), (700, 500, 1000, (500, 200)), (300, 1000, 1000, (0, 300)), (1000, 0, 1000, (1000, 0))],
 )
-def test_allocate(amount, share, applied_before, expected):
-    assert allocate(amount, share, applied_before) == expected
+def test_split_overflow(amount, collected_before, total, expected):
+    assert split_overflow(amount, collected_before, total) == expected
 
 
 @pytest.mark.parametrize(

@@ -23,11 +23,13 @@ def test_contributor_rows_states(service, pey, staff_user):
     services.record_manual_payment(service, marta, 1000, "cash", "", staff_user)
     services.request_push(jorge, "Andrea")
     states = {row.contributor.name: row.state for row in presenters.contributor_rows(service)}
-    assert states == {"Laura Treviño": "paid", "Jorge Treviño": "waiting", "Marta Garza": "partial"}
-    services.set_excused(service.contributors.get(name="Jorge Treviño"), True, "Andrea")
+    assert states == {"Laura Treviño": "paid", "Jorge Treviño": "waiting", "Marta Garza": "paid"}, "any amount lights the candle"
+    tomas = services.add_contributor(service, "Tomás Garza", "sobrino")
+    services.set_excused(tomas, True, "Andrea")
     rows = {row.contributor.name: row for row in presenters.contributor_rows(service)}
-    assert rows["Jorge Treviño"].state == "excused"
-    assert rows["Jorge Treviño"].state_label == "Sin parte asignada"
+    assert rows["Tomás Garza"].state == "excused"
+    assert rows["Tomás Garza"].state_label == "Sin monto sugerido"
+    assert rows["Marta Garza"].state_label == "Cooperó"
 
 
 def test_share_message_and_whatsapp_url(service):

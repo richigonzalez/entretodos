@@ -54,32 +54,31 @@ def progress_for(service: FuneralService) -> Progress:
 @dataclass(frozen=True)
 class ContributorRow:
     contributor: Contributor
-    paid_cents: int
-    pending_cents: int
-    state: str  # paid | partial | waiting | pending | excused
+    paid_cents: int  # everything this person gave
+    pending_cents: int  # what is still suggested to them: nothing once they gave any amount
+    state: str  # paid | waiting | pending | excused
     live_request_channel: str = ""
 
     @property
     def candle(self) -> str:
-        """Veladora state: lit when they paid, kindling for a partial payment, ember while waiting."""
-        return {"paid": "lit", "partial": "kindling", "waiting": "waiting", "pending": "unlit", "excused": "unlit"}[self.state]
+        """Veladora state: lit once they cooperated with any amount, ember while a charge waits."""
+        return {"paid": "lit", "waiting": "waiting", "pending": "unlit", "excused": "unlit"}[self.state]
 
     @property
     def state_label(self) -> str:
         return {
-            "paid": "Pagó",
-            "partial": "Pagó una parte",
+            "paid": "Cooperó",
             "waiting": "Solicitud enviada",
             "pending": "Pendiente",
-            "excused": "Sin parte asignada",
+            "excused": "Sin monto sugerido",
         }[self.state]
 
 
 def contributor_rows(service: FuneralService) -> list[ContributorRow]:
     contributors = list(service.contributors.all())
     paid: dict[int, int] = {}
-    for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "applied_to_share_cents"):
-        paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["applied_to_share_cents"]
+    for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "amount_cents"):
+        paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["amount_cents"]
     live: dict[int, str] = {}
     for req in service.requests.filter(status="pending", contributor__isnull=False).order_by("created_at"):
         if req.is_live:
@@ -87,15 +86,13 @@ def contributor_rows(service: FuneralService) -> list[ContributorRow]:
     rows = []
     for c in contributors:
         p = paid.get(c.pk, 0)
-        pending = max(0, c.share_cents - p)
-        if c.excused:
-            state = "excused"
-        elif c.share_cents > 0 and pending == 0:
+        pending = 0 if p > 0 else max(0, c.share_cents)
+        if p > 0:
             state = "paid"
         elif c.pk in live:
             state = "waiting"
-        elif p > 0:
-            state = "partial"
+        elif c.excused:
+            state = "excused"
         else:
             state = "pending"
         rows.append(ContributorRow(c, p, pending, state, live.get(c.pk, "")))
@@ -108,7 +105,7 @@ def candles(
     """One veladora per relative who takes part; names and amounts only when the family allows it."""
     out = []
     for row in rows:
-        if row.state == "excused":
+        if row.state == "excused" and not row.paid_cents:
             continue
         mine = me is not None and row.contributor.pk == me.pk
         name = ""
@@ -136,8 +133,10 @@ def share_message(contributor: Contributor, url: str) -> str:
         f"Estamos cooperando entre todos para el servicio de {service.deceased_name}.",
     ]
     if contributor.pending_cents > 0:
-        lines.append(f"Tu parte es de {domain.format_mxn(contributor.pending_cents)}.")
-    lines.append(f"Puedes pagar desde tu banco con CoDi aquí: {url}")
+        lines.append(
+            f"Lo sugerido para ti es {domain.format_mxn(contributor.pending_cents)}, pero puedes poner más o menos, lo que puedas."
+        )
+    lines.append(f"Puedes cooperar desde la app de tu banco con CoDi aquí: {url}")
     return " ".join(lines)
 
 
@@ -193,7 +192,7 @@ def receipt_pdf(payment: Payment) -> bytes:
     rows = [
         ("Folio", payment.receipt_number),
         ("Servicio", f"{service.folio}  {service.deceased_name}"),
-        ("Aporto", payment.contributor.name if payment.contributor else "Sin asignar"),
+        ("Cooperó", payment.contributor.name if payment.contributor else "Sin asignar"),
         ("Fecha", paid_at.strftime("%d/%m/%Y %H:%M")),
         ("Forma de pago", payment.get_method_display()),
     ]

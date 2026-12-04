@@ -9,7 +9,7 @@
     {% for pay in payments %}
       <tr>
         <td>{{ pay.paid_at|date:"j M H:i"|lower }}</td>
-        <td>{{ pay.contributor.name|default:"Sin asignar" }}{% if pay.excess_cents %} <span class="muted">({{ pay.excess_cents|mxn }} de más)</span>{% endif %}</td>
+        <td>{{ pay.contributor.name|default:"Sin asignar" }}{% if pay.excess_cents %} <span class="chip chip--excess">{{ pay.excess_cents|mxn }} rebasan el total: devolver</span>{% endif %}</td>
         <td>{{ pay.get_method_display }}{% if pay.source == "manual" %} <span class="muted">a mano</span>{% endif %}</td>
         <td class="num">{{ pay.amount_cents|mxn }}</td>
         <td class="muted">{{ pay.tracking_key|default:pay.reference }}</td>

@@ -32,7 +32,7 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 5
+DEMO_VERSION = 6
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
@@ -272,7 +272,7 @@ class Command(BaseCommand):
             wake=("Capilla 2, Funerales San Ángel", evening),
             notes="Gracias por acompañarnos. Entre todos es más ligero.",
         )
-        FuneralService.objects.filter(pk=main.pk).update(family_token=DEMO_FAMILY_TOKEN)
+        FuneralService.objects.filter(pk=main.pk).update(family_token=DEMO_FAMILY_TOKEN, settle_by_at=evening + timedelta(hours=16))
         main.refresh_from_db()
         tokens = {"Laura Treviño": "demo-coordinadora", "Jorge Treviño": DEMO_CONTRIBUTOR_TOKEN, "Marta Garza": "demo-marta"}
         for name, token in tokens.items():
