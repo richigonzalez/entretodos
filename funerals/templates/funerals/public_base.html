@@ -6,13 +6,14 @@
 <header class="public-top">
   <p class="public-top__home">{{ h.name }}</p>
 </header>
+{% if service.is_demo %}<p class="demo-note" role="note">Demostración con datos ficticios. Los botones de pago no le cobran a nadie.</p>{% endif %}
 <main id="contenido" class="public-main">
   {% include "funerals/partials/messages.html" %}
   {% block content %}{% endblock %}
 </main>
 <footer class="public-foot">
   <p>{{ h.name }}{% if h.phone %}. ¿Dudas? Llama al <a href="tel:{{ h.phone }}">{{ h.phone|phone }}</a>{% endif %}</p>
-  <p>Tu pago llega directo a la cuenta de la funeraria por CoDi, procesado por pey. EntreTodos nunca recibe el dinero.</p>
+  <p>Tu pago llega directo a la cuenta de {{ h.name }} por CoDi, procesado por pey. EntreTodos nunca toca el dinero.</p>
 </footer>
 {% endwith %}
 {% endblock %}

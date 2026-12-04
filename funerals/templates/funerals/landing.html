@@ -39,7 +39,7 @@
           {% endfor %}
         </ul>
         <p class="stage__toast" data-stage-toast aria-hidden="true"></p>
-        <figcaption class="visually-hidden">Ejemplo: {{ stage|length }} familiares cooperan con CoDi para un servicio de {{ stage_total|mxn_short }} y cada aportación enciende una veladora.</figcaption>
+        <figcaption class="visually-hidden">Ejemplo: {{ stage|length }} familiares cooperan con CoDi para un servicio de {{ stage_total|mxn_short }} y cada pago enciende una veladora.</figcaption>
       </figure>
     </section>
   </main>
@@ -49,19 +49,19 @@
   <h2 id="how-title">Cómo funciona</h2>
   <ol class="how__steps">
     <li><h3>La funeraria crea el servicio</h3><p>Captura el costo, el anticipo que necesita para confirmar y a los familiares que van a cooperar. EntreTodos calcula la parte de cada quien.</p></li>
-    <li><h3>Cada familiar paga su parte</h3><p>Le llega su enlace por WhatsApp y autoriza el cobro CoDi desde la app de su banco, en segundos. También puede pagar con QR o tarjeta.</p></li>
-    <li><h3>El servicio se confirma solo</h3><p>Al cubrirse el anticipo, el servicio pasa a confirmado y la funeraria recibe el aviso. Cada pago trae su clave de rastreo y se concilia sin capturas de pantalla.</p></li>
+    <li><h3>Cada familiar paga su parte</h3><p>Recibe su enlace por WhatsApp y autoriza el cobro CoDi desde la app de su banco, en segundos. También puede pagar con QR o, si la funeraria lo activa, con tarjeta.</p></li>
+    <li><h3>El servicio se confirma solo</h3><p>Al cubrirse el anticipo, el servicio pasa a confirmado y el equipo de la funeraria recibe un correo. Cada pago trae su clave de rastreo y se concilia sin capturas de pantalla.</p></li>
   </ol>
 </section>
 
 <section class="promise" aria-labelledby="promise-title">
   <div class="promise__inner">
     <h2 id="promise-title">El dinero nunca pasa por nosotros.</h2>
-    <p>Cada funeraria conecta su propia cuenta de pey y los pagos se depositan directo en su CLABE. EntreTodos solo organiza quién paga qué y avisa cuando ya se juntó.</p>
+    <p>Cada funeraria conecta su propia cuenta de pey y los pagos llegan directo a su CLABE por CoDi. EntreTodos nunca toca el dinero: solo organiza quién paga qué y avisa cuando ya se juntó.</p>
   </div>
   <dl class="promise__facts">
     <div><dt>Pagos con</dt><dd>CoDi, QR y tarjeta</dd></div>
-    <div><dt>Confirmación</dt><dd>Al instante, por webhook firmado</dd></div>
+    <div><dt>Confirmación</dt><dd>Al instante, en cuanto el banco confirma</dd></div>
     <div><dt>Dónde cae el dinero</dt><dd>En la CLABE de la funeraria</dd></div>
   </dl>
 </section>

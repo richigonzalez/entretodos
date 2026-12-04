@@ -31,7 +31,7 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 2
+DEMO_VERSION = 3
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
@@ -85,6 +85,8 @@ class Seeder:
                 notes_for_family=notes,
             ),
         )
+        service.is_demo = True
+        service.save(update_fields=["is_demo"])
         self.backdate(service, days_ago)
         return service
 

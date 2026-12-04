@@ -191,6 +191,19 @@ class HomeSettingsForm(forms.ModelForm):
             "allow_card",
             "coordinator_can_edit",
         ]
+        labels = {
+            "name": "Nombre de la funeraria",
+            "push_expiration_minutes": "Minutos para autorizar un cobro",
+            "qr_expiration_hours": "Horas que dura un código QR",
+            "allow_card": "Aceptar pagos con tarjeta",
+            "coordinator_can_edit": "Quien coordina puede agregar familiares",
+        }
+        help_texts = {
+            "phone": "Aparece en las páginas de la familia para dudas.",
+            "default_deposit_pct": "Lo que debe estar pagado para confirmar un servicio.",
+            "push_expiration_minutes": "Tiempo que tiene el familiar para autorizar en su banco.",
+            "allow_card": "Necesitas una cuenta de Stripe conectada a tu llave en el portal de pey.",
+        }
 
     def clean_default_deposit_pct(self) -> int:
         value = self.cleaned_data["default_deposit_pct"]

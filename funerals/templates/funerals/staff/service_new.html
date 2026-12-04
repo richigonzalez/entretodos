@@ -12,7 +12,7 @@
   {% if form.non_field_errors %}<div class="field-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
 
   <fieldset>
-    <legend>La persona</legend>
+    <legend>La persona que falleció</legend>
     {% include "funerals/partials/field.html" with field=form.deceased_name %}
     <div class="row">
       {% include "funerals/partials/field.html" with field=form.wake_location %}
@@ -37,7 +37,7 @@
 
   <fieldset>
     <legend>Quien coordina en la familia</legend>
-    <p class="hint">Recibe un enlace para ver el avance y reenviar a cada familiar su parte. Si queda dinero por cubrir, se le asigna a esta persona.</p>
+    <p class="hint">Recibe un enlace para ver el avance y mandarle a cada familiar su parte. Si después ajustas los montos a mano, esta persona cubre la diferencia.</p>
     <div class="row row--3">
       {% include "funerals/partials/field.html" with field=form.coordinator_name %}
       {% include "funerals/partials/field.html" with field=form.coordinator_relationship %}

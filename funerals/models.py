@@ -138,6 +138,7 @@ class FuneralService(models.Model):
     show_amounts_to_family = models.BooleanField(default=False)
     family_token = models.CharField(max_length=64, unique=True, default=new_token)
     is_test = models.BooleanField(default=False, help_text="Servicio interno para la prueba de conexión con pey.")
+    is_demo = models.BooleanField(default=False, help_text="Datos ficticios de la demostración: nunca se le cobra a nadie.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

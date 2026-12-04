@@ -6,6 +6,7 @@
   <div>
     <p class="muted">{{ service.folio }}, {{ service.get_service_type_display|lower }}, creado el {{ service.created_at|date:"j \d\e F"|lower }}</p>
     <h1 class="display">{{ service.deceased_name }}</h1>
+    {% if service.is_demo %}<p class="callout">Servicio de demostración con datos ficticios. Los cobros por CoDi y tarjeta están desactivados para no cobrarle a nadie por error.</p>{% endif %}
   </div>
   <span class="chip chip--{{ service.status }} chip--large">{{ service.get_status_display }}</span>
 </div>
@@ -19,7 +20,7 @@
       <summary>Ajustar cuánto pone cada quien</summary>
       <form method="post" action="{% url 'custom_shares' service.pk %}" class="stack">
         {% csrf_token %}
-        <p class="hint">Escribe el monto de cada familiar. Quien coordina cubre la diferencia para llegar a {{ service.total_cents|mxn }}.</p>
+        <p class="hint">Escribe el monto de cada familiar. Quien coordina cubre la diferencia para llegar a {{ service.total_cents|mxn_short }}.</p>
         <div class="share-grid">
           {% for p in people %}{% with c=p.row.contributor %}{% if not c.is_coordinator and not c.excused %}
           <div class="field">
@@ -39,6 +40,7 @@
     <section class="block" aria-labelledby="payments-title">
       <h2 id="payments-title">Pagos recibidos</h2>
       {% if payments %}
+      <div class="table-scroll">
       <table class="ledger">
         <thead><tr><th scope="col">Fecha</th><th scope="col">Quién</th><th scope="col">Forma</th><th scope="col" class="num">Monto</th><th scope="col">Rastreo</th></tr></thead>
         <tbody>
@@ -53,8 +55,9 @@
         {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
-      <p class="muted">Aún no hay pagos. En cuanto alguien pague con CoDi aparecerá aquí, sin recargar.</p>
+      <p class="muted">Aún no hay pagos. En cuanto alguien pague con CoDi aparece aquí, sin recargar la página.</p>
       {% endif %}
     </section>
 
@@ -98,7 +101,7 @@
         {% include "funerals/partials/field.html" with field=add_form.name %}
         {% include "funerals/partials/field.html" with field=add_form.relationship %}
         {% include "funerals/partials/field.html" with field=add_form.phone %}
-        <button class="btn btn--primary" type="submit">Agregar</button>
+        <button class="btn btn--primary" type="submit">Agregar familiar</button>
       </form>
     </details>
     {% endif %}

@@ -3,7 +3,7 @@
 {% block title %}Cooperación para {{ service.deceased_name }}{% endblock %}
 {% block meta %}
 <meta property="og:title" content="Cooperación para {{ service.deceased_name }}">
-<meta property="og:description" content="{{ home.name }}. Aporta tu parte desde la app de tu banco con CoDi.">
+<meta property="og:description" content="{{ home.name }}. Paga tu parte desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
 {% include "funerals/partials/esquela.html" %}
@@ -18,7 +18,7 @@
     <div class="sheet__done">
       {% include "funerals/partials/veladora.html" with state="lit" size="hero" %}
       <h2 id="pay-title" class="sheet__title">Gracias, {% first_name contributor.name %}.</h2>
-      <p>Tu veladora ya está encendida. Tu aportación de {{ contributor.paid_cents|mxn }} llegó a {{ home.name }}.</p>
+      <p>Tu veladora ya está encendida. Tu pago de {{ contributor.paid_cents|mxn_short }} llegó a {{ home.name }}.</p>
     </div>
     <ul class="receipts">
       {% for p in payments %}
@@ -30,14 +30,14 @@
     </ul>
   {% elif state == "excused" %}
     <h2 id="pay-title" class="sheet__title">No tienes un monto asignado</h2>
-    <p>La familia acordó que no cooperes en este servicio. Si quieres aportar, habla con {{ service.coordinator.name|default:"quien coordina" }}.</p>
+    <p>La familia acordó que no cooperes en este servicio. Si quieres cooperar, habla con {{ service.coordinator.name|default:"quien coordina" }}.</p>
   {% elif state == "closed" %}
     <h2 id="pay-title" class="sheet__title">Este servicio ya no recibe pagos</h2>
     <p>Si tienes dudas, comunícate con {{ home.name }}.</p>
   {% else %}
     <p class="sheet__hello" id="pay-title">{% first_name contributor.name %}, tu parte es</p>
-    <p class="sheet__amount num">{{ pending_cents|mxn }}</p>
-    {% if contributor.paid_cents %}<p class="sheet__sub">Ya aportaste {{ contributor.paid_cents|mxn }}. Esto es lo que falta.</p>{% endif %}
+    <p class="sheet__amount num">{{ pending_cents|mxn_short }}</p>
+    {% if contributor.paid_cents %}<p class="sheet__sub">Ya pagaste {{ contributor.paid_cents|mxn_short }}. Esto es lo que falta.</p>{% endif %}
 
     {% if card_return %}<p class="callout">Estamos confirmando tu pago con tarjeta. Esta página se actualiza sola.</p>{% endif %}
 

@@ -205,7 +205,7 @@ def test_custom_shares_view(staff_client, service):
 def test_excuse_toggle_not_allowed_for_coordinator(staff_client, service):
     laura = contributor(service, "Laura Treviño")
     response = staff_client.post(reverse("contributor_excuse", args=[service.pk, laura.pk]), follow=True)
-    assert "El coordinador no puede" in response.content.decode()
+    assert "Quien coordina no puede quedar fuera" in response.content.decode()
     marta = contributor(service, "Marta Garza")
     staff_client.post(reverse("contributor_excuse", args=[service.pk, marta.pk]))
     marta.refresh_from_db()
@@ -297,7 +297,8 @@ def test_connection_test_returns_qr(staff_client, home, pey):
 
 def test_reconcile_from_panel(staff_client, home, pey):
     response = staff_client.post(reverse("reconcile"), follow=True)
-    assert "Conciliación lista" in response.content.decode()
+    assert response.redirect_chain[-1][0] == reverse("connection")
+    assert "de los últimos 7 días y recuperamos" in response.content.decode()
 
 
 # ---------------------------------------------------------------- contributor page
@@ -307,7 +308,7 @@ def test_contributor_page_shows_esquela_and_amount(client, service):
     body = client.get(contributor(service).get_absolute_url()).content.decode()
     assert "Rosa María Treviño Garza" in body
     assert "Jorge, tu parte es" in body
-    assert "$10,000.00" in body
+    assert "$10,000<" in body  # whole pesos without ".00"
     assert "••••••0002" in body
     assert "5500000002" not in body
 
@@ -461,3 +462,37 @@ def test_cron_requires_secret(client, home, pey):
     response = client.get(url, HTTP_AUTHORIZATION="Bearer cron-secret-for-tests")
     assert response.status_code == 200
     assert str(home.pk) in response.json()["homes"]
+
+
+# ---------------------------------------------------------------- demo services never charge anyone
+
+
+@pytest.fixture
+def demo_service(service):
+    service.is_demo = True
+    service.save(update_fields=["is_demo"])
+    return service
+
+
+def test_demo_contributor_page_explains_and_never_calls_pey(client, demo_service, pey):
+    person = contributor(demo_service)
+    page = client.get(person.get_absolute_url()).content.decode()
+    assert "Demostración con datos ficticios" in page
+
+    pushed = client.post(reverse("contributor_push", args=[person.token]), {"phone": ""}, follow=True).content.decode()
+    assert "Esto es una demostración" in pushed and "notice--info" in pushed
+    qr = client.post(reverse("contributor_qr", args=[person.token])).content.decode()
+    assert "Esto es una demostración" in qr and "callout" in qr
+    card = client.get(reverse("contributor_card", args=[person.token]), follow=True).content.decode()
+    assert "Esto es una demostración" in card
+    assert pey.calls == []
+    assert not PaymentRequest.objects.filter(service=demo_service).exists()
+
+
+def test_demo_service_in_panel_refuses_charges(staff_client, demo_service, pey):
+    person = contributor(demo_service)
+    page = staff_client.get(demo_service.get_absolute_url()).content.decode()
+    assert "Servicio de demostración" in page
+    response = staff_client.post(reverse("staff_push", args=[demo_service.pk, person.pk]), follow=True)
+    assert "Esto es una demostración" in response.content.decode()
+    assert pey.calls == []

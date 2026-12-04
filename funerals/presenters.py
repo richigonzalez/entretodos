@@ -185,7 +185,7 @@ def receipt_pdf(payment: Payment) -> bytes:
     pdf.ln(8)
     pdf.set_x(16)
     pdf.set_font("Helvetica", "", 10)
-    pdf.cell(116, 6, "Comprobante de aportacion", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(116, 6, _latin1("Comprobante de pago"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_x(16)
     pdf.set_font("Helvetica", "B", 24)
     pdf.cell(116, 12, _latin1(domain.format_mxn(payment.amount_cents) + " MXN"), new_x="LMARGIN", new_y="NEXT")

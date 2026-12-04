@@ -1,5 +1,7 @@
 {% load entretodos %}
-{% if error %}
+{% if notice %}
+  <p class="callout" role="status">{{ notice }}</p>
+{% elif error %}
   <p class="field-error" role="alert">{{ error }}</p>
 {% else %}
   <figure class="qr">

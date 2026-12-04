@@ -138,7 +138,7 @@ def service_notice(service: FuneralService, status: str) -> Email:
         "amount": _short_mxn(progress.paid_cents),
         "of": f"reunidos entre {paid_people} {'persona' if paid_people == 1 else 'personas'}"
         if settled
-        else f"recibidos de {_short_mxn(progress.total_cents)}",
+        else f"reunidos de {_short_mxn(progress.total_cents)}",
         "pct": progress.pct,
         "bar_pct": max(progress.pct, 2),
         "bar_color": BAR_COLORS["complete" if settled else "collecting"],
@@ -159,7 +159,7 @@ def service_notice(service: FuneralService, status: str) -> Email:
             ],
             list_title="Quién cooperó",
             list_rows=[(r.contributor.name, r.paid_cents) for r in rows if r.paid_cents > 0],
-            cta_label="Ver el servicio",
+            cta_label="Abrir el servicio",
         )
     else:
         pending_people = sum(1 for r in rows if r.pending_cents > 0)

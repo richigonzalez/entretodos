@@ -145,6 +145,8 @@ def contributor_push(request: HttpRequest, token: str) -> HttpResponse:
     if form.is_valid():
         try:
             services.request_push(contributor, "aportante", phone=form.cleaned_data["phone"] or None)
+        except services.DemoService as exc:
+            messages.info(request, str(exc))
         except (services.NotAllowed, services.PaymentServiceDown) as exc:
             messages.error(request, str(exc))
     else:
@@ -159,6 +161,8 @@ def contributor_qr(request: HttpRequest, token: str) -> HttpResponse:
     try:
         req = services.request_qr(contributor.service, "aportante", contributor=contributor)
         context.update(req=req, svg=presenters.qr_svg(req.qr_string, f"QR CoDi por {req.amount_cents / 100:.2f} pesos"))
+    except services.DemoService as exc:
+        context["notice"] = str(exc)
     except (services.NotAllowed, services.PaymentServiceDown) as exc:
         context["error"] = str(exc)
     return render(request, "funerals/partials/qr.html", context)
@@ -171,6 +175,9 @@ def contributor_card(request: HttpRequest, token: str) -> HttpResponse:
     page = request.build_absolute_uri(contributor.get_absolute_url())
     try:
         req = services.request_link(contributor, "aportante", success_url=f"{page}?pago=tarjeta", back_url=page)
+    except services.DemoService as exc:
+        messages.info(request, str(exc))
+        return redirect(contributor.get_absolute_url())
     except (services.NotAllowed, services.PaymentServiceDown) as exc:
         messages.error(request, str(exc))
         return redirect(contributor.get_absolute_url())

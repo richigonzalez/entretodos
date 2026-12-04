@@ -460,3 +460,30 @@ def test_demo_requests_are_never_synced_with_pey(service, pey):
     )
     assert services.sync_request(req) == 0
     assert pey.calls == []
+
+
+def test_payment_errors_explain_what_to_do_next(service):
+    from pey.client import PeyError, PeyUnavailable
+
+    jorge = by_name(service, "Jorge Treviño")
+
+    def failure(channel, exc):
+        req = PaymentRequest.objects.create(service=service, contributor=jorge, channel=channel, amount_cents=100, concept="x", num_ref="1")
+        return str(services._fail(req, exc))
+
+    assert "no respondió" in failure(PaymentRequest.QR, PeyUnavailable("timeout"))
+    assert "código QR" in failure(PaymentRequest.QR, PeyError("BAD", "nope", 400))
+    assert "tarjeta no está disponible" in failure(PaymentRequest.LINK, PeyError("BAD", "no stripe", 400))
+    assert "Revisa que tenga CoDi" in failure(PaymentRequest.PUSH, PeyError("INVALID_PARAMETER", "phone", 400))
+    assert "Intenta con el código QR" in failure(PaymentRequest.PUSH, PeyError("OTHER", "x", 400))
+
+
+def test_activity_messages_read_naturally(service, staff_user):
+    marta = by_name(service, "Marta Garza")
+    services.set_excused(marta, True, "Andrea")
+    services.set_excused(marta, False, "Andrea")
+    services.record_manual_payment(service, by_name(service, "Laura Treviño"), 100_000, "cash", "", staff_user)
+    messages = list(service.activities.order_by("pk").values_list("message", flat=True))
+    assert "Marta Garza ya no coopera en este servicio." in messages
+    assert "Marta Garza vuelve a cooperar." in messages
+    assert "Pago en mostrador de Laura Treviño: $1,000.00 en efectivo." in messages

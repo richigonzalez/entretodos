@@ -15,7 +15,7 @@
 {% if home and home.connection_state == "disconnected" and nav != "connection" %}
 <p class="banner">Para cobrar con CoDi, conecta la cuenta de pey de la funeraria. <a href="{% url 'connection' %}">Conectar ahora</a></p>
 {% elif home and home.connection_state == "unverified" and nav != "connection" %}
-<p class="banner banner--soft">Falta verificar el aviso de pagos (webhook). <a href="{% url 'connection' %}">Terminar la conexión</a></p>
+<p class="banner banner--soft">Falta registrar el aviso de pagos en pey. <a href="{% url 'connection' %}">Terminar la conexión</a></p>
 {% endif %}
 <main id="contenido" class="staff-main">
   {% include "funerals/partials/messages.html" %}

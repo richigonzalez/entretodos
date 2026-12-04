@@ -4,20 +4,20 @@
 <div class="page-head">
   <div>
     <h1>Conexión con pey</h1>
-    <p class="muted">Los pagos de la familia llegan directo a la cuenta de la funeraria registrada en pey. EntreTodos no toca el dinero.</p>
+    <p class="muted">Los pagos de la familia llegan directo a la cuenta de la funeraria registrada en pey. EntreTodos nunca toca el dinero.</p>
   </div>
 </div>
 
 <ol class="steps">
   <li class="step{% if home.is_connected %} step--done{% endif %}">
     <h2>Pega tu API key</h2>
-    <p>En el portal de pey, entra a <em>API keys</em> y crea una llave de producción para EntreTodos.</p>
+    <p>En el portal de pey, entra a <em>Developer</em> y crea una API key. Elige la cuenta bancaria donde quieres recibir los pagos y copia la llave completa.</p>
     {% if home.is_connected %}<p class="ok">Llave guardada y aceptada por pey.</p>{% endif %}
   </li>
   <li class="step{% if home.pey_webhook_secret_enc %} step--done{% endif %}">
     <h2>Registra el aviso de pagos</h2>
-    <p>En <em>Webhooks</em>, registra esta dirección y copia el secreto que te muestre pey.</p>
-    <div class="copyline"><input readonly value="{{ webhook_url }}" aria-label="Dirección del webhook"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ webhook_url }}">Copiar</button></div>
+    <p>En la misma llave, abre la configuración del webhook, pega esta dirección y crea el secreto. Copia el secreto en el formulario de abajo.</p>
+    <div class="copyline"><input readonly value="{{ webhook_url }}" aria-label="Dirección para el aviso de pagos"><button class="btn btn--small btn--quiet" type="button" data-copy="{{ webhook_url }}">Copiar</button></div>
     {% if home.last_webhook_at %}<p class="ok">Último aviso recibido el {{ home.last_webhook_at|date:"j \d\e F, H:i"|lower }}&nbsp;h.</p>{% endif %}
   </li>
   <li class="step{% if home.pey_key_validated_at %} step--done{% endif %}">

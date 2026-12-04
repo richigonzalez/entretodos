@@ -28,6 +28,16 @@ STATUS_FILTERS = {
 }
 
 
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _found_message(found: int) -> str:
+    if not found:
+        return "Consultamos pey: no hay pagos nuevos."
+    return f"Consultamos pey: {_count(found, 'pago nuevo', 'pagos nuevos')}."
+
+
 def _service(request: HttpRequest, pk: int) -> FuneralService:
     return get_object_or_404(FuneralService.objects.select_related("home"), pk=pk, home=request.home, is_test=False)
 
@@ -170,7 +180,7 @@ def contributor_add(request: HttpRequest, pk: int) -> HttpResponse:
         data = form.cleaned_data
         services.add_contributor(service, data["name"], data["relationship"], data["phone"])
         services.log_activity(service, request.actor, "contributor", f"Se agregó a {data['name']}.")
-        messages.success(request, f"{data['name']} se agregó al reparto.")
+        messages.success(request, f"Agregamos a {data['name']}. Las partes de quienes no han pagado se volvieron a dividir.")
     else:
         messages.error(request, "Revisa el nombre y el celular del familiar.")
     return _back(service)
@@ -184,6 +194,8 @@ def contributor_push(request: HttpRequest, pk: int, contributor_id: int) -> Http
     try:
         services.request_push(contributor, request.actor)
         messages.success(request, f"Solicitud enviada a la app bancaria de {contributor.name}.")
+    except services.DemoService as exc:
+        messages.info(request, str(exc))
     except (services.NotAllowed, services.PaymentServiceDown) as exc:
         messages.error(request, str(exc))
     if is_htmx(request):
@@ -199,7 +211,7 @@ def contributor_excuse(request: HttpRequest, pk: int, contributor_id: int) -> Ht
     service = _service(request, pk)
     contributor = _contributor(service, contributor_id)
     if contributor.is_coordinator:
-        messages.error(request, "El coordinador no puede quedar fuera del reparto: absorbe la diferencia.")
+        messages.error(request, "Quien coordina no puede quedar fuera: es quien cubre la diferencia.")
     else:
         services.set_excused(contributor, not contributor.excused, request.actor)
     return _back(service)
@@ -229,7 +241,7 @@ def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "La suma de las partes supera el total del servicio.")
         return _back(service)
     services.set_custom_shares(service, amounts, request.actor)
-    messages.success(request, "Montos actualizados. El coordinador cubre la diferencia.")
+    messages.success(request, "Montos actualizados. Quien coordina cubre la diferencia.")
     return _back(service)
 
 
@@ -274,7 +286,7 @@ def service_sync(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, f"No pudimos consultar pey: {exc}")
         return _back(service)
     services.refresh_service(service)
-    messages.success(request, f"Sincronizado con pey: {found} pago(s) nuevo(s)." if found else "Sincronizado con pey: sin pagos nuevos.")
+    messages.success(request, _found_message(found))
     return _back(service)
 
 
@@ -300,7 +312,12 @@ def settings_page(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "funerals/staff/settings.html",
-        {"form": form, "package_form": package_form, "packages": home.packages.order_by("-active", "price_cents")},
+        {
+            "form": form,
+            "package_form": package_form,
+            "packages": home.packages.order_by("-active", "price_cents"),
+            "team_emails": [m.user.email for m in home.memberships.select_related("user") if m.user.email],
+        },
     )
 
 
@@ -401,7 +418,7 @@ def reconcile(request: HttpRequest) -> HttpResponse:
     else:
         messages.success(
             request,
-            f"Conciliación lista: {stats['imported']} pago(s) recuperado(s) de {stats['seen']} revisado(s)."
-            + (f" {stats['unmatched']} no corresponden a ningún servicio." if stats["unmatched"] else ""),
+            f"Revisamos {_count(stats['seen'], 'pago', 'pagos')} de los últimos 7 días y recuperamos {stats['imported']}."
+            + (f" {_count(stats['unmatched'], 'no corresponde', 'no corresponden')} a ningún servicio." if stats["unmatched"] else ""),
         )
-    return redirect("dashboard")
+    return redirect("connection")

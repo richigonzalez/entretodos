@@ -24,7 +24,7 @@ def test_confirmed_notice_shows_progress_and_who_is_missing(service, staff_user,
 
     assert email.subject == f"Servicio confirmado: Rosa María Treviño Garza ({service.folio})"
     assert "El servicio de Rosa María Treviño Garza quedó confirmado" in email.html
-    assert "$10,000" in email.html and "recibidos de $30,000" in email.html
+    assert "$10,000" in email.html and "reunidos de $30,000" in email.html
     assert "Anticipo $9,000" in email.html
     assert email.html.count("/email/vela-lit") == 1
     assert email.html.count("/email/vela-unlit") == 2

@@ -16,6 +16,6 @@
 
 --
 {% if n.home %}Recibes este aviso porque eres parte del equipo de {{ n.home.name }} en EntreTodos.{% else %}Recibes este aviso porque eres parte de un equipo en EntreTodos.{% endif %}
-Los pagos llegan directo a la cuenta de la funeraria por CoDi; EntreTodos no toca el dinero.
+Los pagos llegan directo a la cuenta de la funeraria por CoDi. EntreTodos nunca toca el dinero.
 {% if n.folio %}Folio {{ n.folio }}
 {% endif %}{% endautoescape %}

@@ -36,6 +36,22 @@ class NotAllowed(Exception):
     """A business rule rejected the action. The message is safe to show to users."""
 
 
+class DemoService(NotAllowed):
+    """The action would charge someone, but the service is fictional demo data."""
+
+
+DEMO_EXPLANATIONS = {
+    "push": "Esto es una demostración. En un servicio real, aquí le llega al familiar la solicitud de cobro en la app de su banco.",
+    "qr": "Esto es una demostración. En un servicio real, aquí aparece el código QR de CoDi para pagar desde cualquier banco.",
+    "link": "Esto es una demostración. En un servicio real, aquí se abre el pago con tarjeta.",
+}
+
+
+def _refuse_demo(service: FuneralService, channel: str) -> None:
+    if service.is_demo:
+        raise DemoService(DEMO_EXPLANATIONS[channel])
+
+
 class PaymentServiceDown(Exception):
     """pey could not be reached or rejected the request. The message is safe to show."""
 
@@ -166,8 +182,8 @@ def set_excused(contributor: Contributor, excused: bool, actor: str) -> None:
     contributor.excused = excused
     contributor.save(update_fields=["excused"])
     recompute_shares(contributor.service)
-    verb = "liberó a" if excused else "volvió a incluir a"
-    log_activity(contributor.service, actor, "excused", f"Se {verb} {contributor.name} del reparto.")
+    message = f"{contributor.name} ya no coopera en este servicio." if excused else f"{contributor.name} vuelve a cooperar."
+    log_activity(contributor.service, actor, "excused", message)
 
 
 def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
@@ -288,14 +304,21 @@ def _fail(req: PaymentRequest, exc: Exception) -> PaymentServiceDown:
     req.error_message = str(exc)[:255]
     req.save(update_fields=["status", "error_message"])
     log.warning("pey request failed", extra={"request": req.pk, "error": str(exc)})
-    if isinstance(exc, PeyError) and exc.type == "INVALID_PARAMETER" and req.channel == PaymentRequest.PUSH:
-        return PaymentServiceDown("No pudimos enviar la solicitud a ese número. Revisa que tenga CoDi activado en su app bancaria.")
-    return PaymentServiceDown("El servicio de pagos no respondió. Inténtalo en unos segundos.")
+    if isinstance(exc, PeyUnavailable):
+        return PaymentServiceDown("El servicio de pagos no respondió. Inténtalo en unos segundos.")
+    if req.channel == PaymentRequest.PUSH:
+        if isinstance(exc, PeyError) and exc.type == "INVALID_PARAMETER":
+            return PaymentServiceDown("No pudimos enviar la solicitud a ese número. Revisa que tenga CoDi activado en su app bancaria.")
+        return PaymentServiceDown("No pudimos enviar la solicitud de cobro. Intenta con el código QR.")
+    if req.channel == PaymentRequest.LINK:
+        return PaymentServiceDown("El pago con tarjeta no está disponible en este momento. Paga con CoDi o con el código QR.")
+    return PaymentServiceDown("No pudimos generar el código QR. Inténtalo de nuevo o paga desde la app de tu banco.")
 
 
 def request_push(contributor: Contributor, actor: str, phone: str | None = None, amount_cents: int | None = None) -> PaymentRequest:
     """Sends a CoDi request to the contributor's banking app (rate limited to avoid unsolicited charges)."""
     service = contributor.service
+    _refuse_demo(service, "push")
     if phone:
         normalized = domain.normalize_phone(phone)
         if not normalized:
@@ -350,6 +373,7 @@ def request_qr(
     service: FuneralService, actor: str, contributor: Contributor | None = None, amount_cents: int | None = None
 ) -> PaymentRequest:
     """Fixed-amount QR for a contributor, reused while it is still valid."""
+    _refuse_demo(service, "qr")
     amount = amount_cents if amount_cents is not None else (_pending_for(contributor) if contributor else 0)
     if amount <= 0:
         raise NotAllowed("No hay saldo pendiente.")
@@ -375,6 +399,7 @@ def request_qr(
 
 def request_link(contributor: Contributor, actor: str, success_url: str, back_url: str) -> PaymentRequest:
     service = contributor.service
+    _refuse_demo(service, "link")
     if not service.home.allow_card:
         raise NotAllowed("La funeraria no acepta pagos con tarjeta.")
     amount = _pending_for(contributor)
@@ -456,8 +481,9 @@ def record_payment(home: FuneralHome, event: PaymentEvent, source: str = Payment
                 req.status = PaymentRequest.PAID
                 req.save(update_fields=["status"])
 
-            who = contributor.name if contributor else "Aportación sin asignar"
-            note = f"{who} pagó {domain.format_mxn(event.base_cents)}"
+            who = contributor.name if contributor else "Familia"
+            amount = domain.format_mxn(event.base_cents)
+            note = f"{contributor.name} pagó {amount}" if contributor else f"Llegó un pago de {amount} sin asignar a nadie"
             if excess:
                 note += f" ({domain.format_mxn(excess)} de más)"
             log_activity(service, who, "payment", note + ".")
@@ -503,7 +529,11 @@ def record_manual_payment(
     payment.save(update_fields=["receipt_number"])
     actor = user.get_full_name() or user.get_username()
     log_activity(
-        service, actor, "manual_payment", f"Pago registrado a mano: {domain.format_mxn(amount_cents)} ({payment.get_method_display()})."
+        service,
+        actor,
+        "manual_payment",
+        f"Pago en mostrador{f' de {contributor.name}' if contributor else ''}: "
+        f"{domain.format_mxn(amount_cents)} en {payment.get_method_display().lower()}.",
     )
     recompute_status(service, actor)
     return payment
