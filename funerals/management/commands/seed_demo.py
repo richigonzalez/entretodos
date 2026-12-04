@@ -32,12 +32,29 @@ from funerals.models import (
 )
 from pey.webhooks import PaymentEvent
 
-DEMO_VERSION = 3
+DEMO_VERSION = 4
 DEMO_EMAIL = "demo@entretodos.mx"
 DEMO_HOME = "Funerales San Ángel"
 # Fixed, public tokens so the demo links in the README keep working. They are not secrets.
 DEMO_FAMILY_TOKEN = "demo-familia"  # noqa: S105
 DEMO_CONTRIBUTOR_TOKEN = "demo-aportacion"  # noqa: S105
+# The jury's service charges for real: one peso per person, paid with CoDi into the demo home's account.
+JURY_FAMILY_TOKEN = "jurado"  # noqa: S105
+JURY_SHARE_CENTS = 100
+JURY_PEOPLE = [
+    ("Ofelia Ramos", "hija"),
+    ("Arturo Ramos", "hijo"),
+    ("Beatriz Quintero", "hermana"),
+    ("Daniel Ramos", "nieto"),
+    ("Estela Ramos", "nieta"),
+    ("Fernando Quintero", "sobrino"),
+    ("Gabriela Ramos", "nieta"),
+    ("Hugo Quintero", "sobrino"),
+    ("Isabel Ramos", "nuera"),
+    ("Joaquín Ramos", "nieto"),
+    ("Karla Quintero", "sobrina"),
+    ("Luis Ramos", "yerno"),
+]
 
 KEEP_FROM_PREVIOUS_HOME = ("pey_api_key_enc", "pey_webhook_secret_enc", "webhook_token", "pey_key_validated_at", "last_webhook_at")
 
@@ -69,6 +86,7 @@ class Seeder:
         deposit_pct: int = 30,
         wake: tuple[str, datetime] | None = None,
         notes: str = "",
+        demo: bool = True,
     ) -> FuneralService:
         service = services.create_service(
             self.home,
@@ -86,7 +104,7 @@ class Seeder:
                 notes_for_family=notes,
             ),
         )
-        service.is_demo = True
+        service.is_demo = demo
         service.save(update_fields=["is_demo"])
         self.backdate(service, days_ago)
         return service
@@ -349,6 +367,21 @@ class Command(BaseCommand):
         )
         services.cancel_service(javier, "Andrea Solís")
         seed.codi(javier, "Luis Huerta", 300_000, PaymentRequest.PUSH, hours_ago=90)
+
+        # 8. For the jury: real CoDi charges of $1.00 per person, no phones, so anyone pays with QR or their own number.
+        jury = seed.service(
+            "Rosario Quintero Ávila",
+            "cremacion",
+            [("Prueba de cobro real con CoDi", JURY_SHARE_CENTS * len(JURY_PEOPLE))],
+            Person(*JURY_PEOPLE[0]),
+            [Person(name, relationship) for name, relationship in JURY_PEOPLE[1:]],
+            wake=("Capilla 3, Funerales San Ángel", evening + timedelta(hours=1)),
+            notes="Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi.",
+            demo=False,
+        )
+        FuneralService.objects.filter(pk=jury.pk).update(family_token=JURY_FAMILY_TOKEN)
+        for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
+            Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
 
         SeedMarker.objects.update_or_create(name="demo", defaults={"version": DEMO_VERSION})
         self.stdout.write(self.style.SUCCESS(f"Demo v{DEMO_VERSION} lista. Usuario: {DEMO_EMAIL}"))
