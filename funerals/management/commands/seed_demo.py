@@ -87,6 +87,7 @@ class Seeder:
         wake: tuple[str, datetime] | None = None,
         notes: str = "",
         demo: bool = True,
+        deadline: bool = True,
     ) -> FuneralService:
         service = services.create_service(
             self.home,
@@ -96,7 +97,7 @@ class Seeder:
                 service_type=service_type,
                 lines=lines,
                 deposit_pct=deposit_pct,
-                deadline=self.now - timedelta(days=days_ago) + timedelta(hours=20),
+                deadline=self.now - timedelta(days=days_ago) + timedelta(hours=20) if deadline else None,
                 coordinator=(coordinator.name, coordinator.relationship, coordinator.phone),
                 people=[(p.name, p.relationship, p.phone) for p in people],
                 wake_location=wake[0] if wake else "",
@@ -378,8 +379,11 @@ class Command(BaseCommand):
             wake=("Capilla 3, Funerales San Ángel", evening + timedelta(hours=1)),
             notes="Servicio de prueba para el jurado: cada parte es de $1.00 y se cobra de verdad con CoDi.",
             demo=False,
+            deadline=False,  # it stays open for the whole judging period
         )
-        FuneralService.objects.filter(pk=jury.pk).update(family_token=JURY_FAMILY_TOKEN, payments_only=True)
+        FuneralService.objects.filter(pk=jury.pk).update(
+            family_token=JURY_FAMILY_TOKEN, payments_only=True, status=FuneralService.COLLECTING
+        )
         FuneralHome.objects.filter(pk=home.pk).update(connection_locked=True)
         for n, contributor in enumerate(jury.contributors.order_by("id"), start=1):
             Contributor.objects.filter(pk=contributor.pk).update(token=f"jurado-{n}")
