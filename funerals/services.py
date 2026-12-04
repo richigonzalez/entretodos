@@ -7,6 +7,7 @@ recomputes the service under a row lock.
 from __future__ import annotations
 
 import logging
+import smtplib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -197,19 +198,35 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
     return new
 
 
+def staff_recipients(home: FuneralHome) -> list[str]:
+    demo_suffix = f"@{settings.DEMO_EMAIL_DOMAIN}"
+    recipients: list[str] = []
+    for membership in home.memberships.select_related("user"):
+        email = membership.user.email.strip()
+        if email.lower().endswith(demo_suffix):
+            email = settings.DEMO_INBOX
+        if email and email not in recipients:
+            recipients.append(email)
+    return recipients
+
+
 def notify_staff(service: FuneralService, message: str) -> None:
+    """Email the home's staff once the current transaction commits. Never raises."""
     if service.is_test:
         return
-    recipients = [m.user.email for m in service.home.memberships.select_related("user") if m.user.email]
+    recipients = staff_recipients(service.home)
     if not recipients:
         return
-    send_mail(
-        f"{service.folio}: {message}",
-        f"{message}\n\nServicio de {service.deceased_name}.\n{settings.SITE_URL}{service.get_absolute_url()}",
-        settings.DEFAULT_FROM_EMAIL,
-        recipients,
-        fail_silently=True,
-    )
+    subject = f"{service.folio}: {message}"
+    body = f"{message}\n\nServicio de {service.deceased_name}.\n{settings.SITE_URL}{service.get_absolute_url()}"
+    transaction.on_commit(lambda: _send_staff_email(subject, body, recipients))
+
+
+def _send_staff_email(subject: str, body: str, recipients: list[str]) -> None:
+    try:
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+    except (smtplib.SMTPException, OSError):
+        log.exception("Could not email staff: %s", subject)
 
 
 def cancel_service(service: FuneralService, actor: str) -> None:

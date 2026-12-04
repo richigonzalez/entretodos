@@ -1,10 +1,11 @@
+import smtplib
 from datetime import timedelta
 
 import pytest
 from django.core import mail
 from django.utils import timezone
 
-from conftest import FakePey
+from conftest import FakePey, make_staff
 from funerals import services
 from funerals.models import Activity, Contributor, FuneralService, Payment, PaymentRequest
 from pey.webhooks import PaymentEvent
@@ -256,21 +257,53 @@ def test_payment_applies_to_share_and_is_idempotent(service, pey):
     assert jorge.pending_cents == 0
 
 
-def test_deposit_confirms_and_total_settles_with_notifications(service, pey, staff_user):
+def test_deposit_confirms_and_total_settles_with_notifications(service, pey, staff_user, django_capture_on_commit_callbacks):
     laura, jorge, marta = (by_name(service, n) for n in ("Laura Treviño", "Jorge Treviño", "Marta Garza"))
     req = services.request_qr(service, "aportante", contributor=jorge)
-    services.record_payment(service.home, event_for(req, 1_000_000))
+    with django_capture_on_commit_callbacks(execute=True):
+        services.record_payment(service.home, event_for(req, 1_000_000))
     service.refresh_from_db()
     assert service.status == FuneralService.CONFIRMED
     assert service.confirmed_at is not None
     assert "confirmado" in mail.outbox[-1].subject
+    assert mail.outbox[-1].to == [staff_user.email]
 
-    services.record_manual_payment(service, laura, laura.share_cents, "cash", "", staff_user)
-    services.record_manual_payment(service, marta, marta.share_cents, "transfer", "SPEI 123", staff_user)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.record_manual_payment(service, laura, laura.share_cents, "cash", "", staff_user)
+        services.record_manual_payment(service, marta, marta.share_cents, "transfer", "SPEI 123", staff_user)
     service.refresh_from_db()
     assert service.status == FuneralService.SETTLED
     assert service.settled_at is not None
     assert "liquidado" in mail.outbox[-1].subject
+
+
+def test_staff_email_waits_for_commit(service, pey, staff_user, django_capture_on_commit_callbacks):
+    req = services.request_qr(service, "aportante", contributor=by_name(service, "Jorge Treviño"))
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        services.record_payment(service.home, event_for(req, 1_000_000))
+    assert mail.outbox == []
+    assert len(callbacks) == 1
+
+
+def test_demo_address_goes_to_demo_inbox_or_is_skipped(home, settings):
+    make_staff(home, "demo@entretodos.mx")
+    make_staff(home, "Asesora@Example.com ")
+    settings.DEMO_INBOX = ""
+    assert services.staff_recipients(home) == ["Asesora@example.com"]
+    settings.DEMO_INBOX = "dueno@example.com"
+    assert services.staff_recipients(home) == ["dueno@example.com", "Asesora@example.com"]
+
+
+def test_mail_server_failure_is_logged_not_raised(service, pey, staff_user, django_capture_on_commit_callbacks, monkeypatch, caplog):
+    def broken(*args, **kwargs):
+        raise smtplib.SMTPAuthenticationError(535, b"bad key")
+
+    monkeypatch.setattr(services, "send_mail", broken)
+    req = services.request_qr(service, "aportante", contributor=by_name(service, "Jorge Treviño"))
+    with django_capture_on_commit_callbacks(execute=True):
+        payment = services.record_payment(service.home, event_for(req, 1_000_000))
+    assert payment.pk is not None
+    assert "Could not email staff" in caplog.text
 
 
 def test_overpayment_records_excess(service, pey):

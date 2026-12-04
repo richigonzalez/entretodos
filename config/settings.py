@@ -12,6 +12,8 @@ from pathlib import Path
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 
+from config.email import email_settings
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -156,15 +158,11 @@ X_FRAME_OPTIONS = "DENY"
 PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.mx")
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "EntreTodos <avisos@entretodos.mx>")
-if os.environ.get("EMAIL_HOST"):
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = os.environ["EMAIL_HOST"]
-    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-    EMAIL_USE_TLS = True
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+globals().update(email_settings(os.environ))
+# The demo account logs in with an address on this domain, which receives no mail. Staff
+# notices addressed there go to DEMO_INBOX instead, or are skipped when it is empty.
+DEMO_EMAIL_DOMAIN = "entretodos.mx"
+DEMO_INBOX = os.environ.get("DEMO_INBOX", "")
 
 LOGGING = {
     "version": 1,
