@@ -306,6 +306,18 @@ def settings_page(request: HttpRequest) -> HttpResponse:
 
 @staff_required
 @require_POST
+def test_email(request: HttpRequest) -> HttpResponse:
+    try:
+        sent_to = services.send_test_email(request.home)
+    except services.NotAllowed as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Enviamos un correo de prueba a {', '.join(sent_to)}.")
+    return redirect("settings")
+
+
+@staff_required
+@require_POST
 def package_toggle(request: HttpRequest, package_id: int) -> HttpResponse:
     package = get_object_or_404(Package, pk=package_id, home=request.home)
     package.active = not package.active

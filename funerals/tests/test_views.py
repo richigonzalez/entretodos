@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.urls import reverse
 
 from conftest import make_staff, pn_webhook, qr_webhook, signed_headers
@@ -214,6 +215,15 @@ def test_excuse_toggle_not_allowed_for_coordinator(staff_client, service):
 def test_add_contributor_from_panel(staff_client, service):
     staff_client.post(reverse("contributor_add", args=[service.pk]), {"name": "Andrés", "relationship": "nieto", "phone": ""})
     assert service.contributors.count() == 4
+
+
+def test_test_email_button(staff_client, settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    page = staff_client.get(reverse("settings"))
+    assert reverse("test_email") in page.content.decode()
+    response = staff_client.post(reverse("test_email"), follow=True)
+    assert "Enviamos un correo de prueba" in response.content.decode()
+    assert len(mail.outbox) == 1
 
 
 def test_settings_update_and_packages(staff_client, home):

@@ -30,6 +30,7 @@ urlpatterns = [
     path("panel/servicios/<int:pk>/sincronizar/", staff.service_sync, name="service_sync"),
     path("panel/ajustes/", staff.settings_page, name="settings"),
     path("panel/ajustes/paquetes/<int:package_id>/", staff.package_toggle, name="package_toggle"),
+    path("panel/ajustes/correo-de-prueba/", staff.test_email, name="test_email"),
     path("panel/conexion/", staff.connection, name="connection"),
     path("panel/conexion/prueba/", staff.connection_test, name="connection_test"),
     path("panel/conexion/prueba/estado/", staff.connection_test_status, name="connection_test_status"),

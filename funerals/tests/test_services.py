@@ -306,6 +306,25 @@ def test_mail_server_failure_is_logged_not_raised(service, pey, staff_user, djan
     assert "Could not email staff" in caplog.text
 
 
+def test_test_email_goes_to_staff_and_reports_problems(home, settings, monkeypatch):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    with pytest.raises(services.NotAllowed, match="Nadie del equipo"):
+        services.send_test_email(home)
+    make_staff(home, "asesora@example.com")
+    assert services.send_test_email(home) == ["asesora@example.com"]
+    assert mail.outbox[-1].subject.startswith("Correo de prueba")
+
+    def broken(*args, **kwargs):
+        raise smtplib.SMTPDataError(550, b"domain not verified")
+
+    monkeypatch.setattr(services, "send_mail", broken)
+    with pytest.raises(services.NotAllowed, match="dominio"):
+        services.send_test_email(home)
+    settings.EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    with pytest.raises(services.NotAllowed, match="no está configurado"):
+        services.send_test_email(home)
+
+
 def test_overpayment_records_excess(service, pey):
     jorge = by_name(service, "Jorge Treviño")
     req = services.request_qr(service, "aportante", contributor=jorge)

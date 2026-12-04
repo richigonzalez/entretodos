@@ -222,6 +222,26 @@ def notify_staff(service: FuneralService, message: str) -> None:
     transaction.on_commit(lambda: _send_staff_email(subject, body, recipients))
 
 
+def send_test_email(home: FuneralHome) -> list[str]:
+    """Send a test notice to the home's staff right away. Returns who it went to."""
+    recipients = staff_recipients(home)
+    if not recipients:
+        raise NotAllowed("Nadie del equipo tiene un correo donde recibir avisos.")
+    if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+        raise NotAllowed("El envío de correos no está configurado; los avisos solo quedan en el registro del servidor.")
+    try:
+        send_mail(
+            f"Correo de prueba de {home.name}",
+            "Así te van a llegar los avisos de EntreTodos: cuando un servicio quede confirmado y cuando quede liquidado.",
+            settings.DEFAULT_FROM_EMAIL,
+            recipients,
+        )
+    except (smtplib.SMTPException, OSError) as exc:
+        log.exception("Test email failed for home %s", home.pk)
+        raise NotAllowed("El servidor de correo rechazó el envío. Revisa que el dominio esté verificado.") from exc
+    return recipients
+
+
 def _send_staff_email(subject: str, body: str, recipients: list[str]) -> None:
     try:
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)

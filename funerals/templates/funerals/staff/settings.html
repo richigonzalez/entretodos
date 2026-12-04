@@ -53,5 +53,14 @@
       <div class="form-actions"><button class="btn" type="submit">Agregar paquete</button></div>
     </form>
   </section>
+
+  <section class="block">
+    <h2>Avisos por correo</h2>
+    <p class="muted">El equipo recibe un correo cuando un servicio queda confirmado y cuando queda liquidado.</p>
+    <form method="post" action="{% url 'test_email' %}">
+      {% csrf_token %}
+      <div class="form-actions"><button class="btn" type="submit">Enviar correo de prueba</button></div>
+    </form>
+  </section>
 </div>
 {% endblock %}
