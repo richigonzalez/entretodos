@@ -18,8 +18,9 @@ from pey.client import PeyClient, PeyError, PeyUnavailable
 
 from .. import domain, presenters, services
 from ..forms import ConnectionForm, ContributorForm, HomeSettingsForm, ManualPaymentForm, PackageForm, ServiceForm
+from ..management.commands.seed_demo import JURY_FAMILY_TOKEN
 from ..models import Contributor, FuneralService, Package, Payment, PaymentRequest
-from .common import is_htmx, keep_demo_current, maybe_refresh, staff_required
+from .common import current_jury_service, is_htmx, keep_demo_current, maybe_refresh, push_budget_spent, staff_required
 
 STATUS_FILTERS = {
     "activos": [FuneralService.DRAFT, FuneralService.COLLECTING, FuneralService.CONFIRMED],
@@ -53,6 +54,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     keep_demo_current(home)
     current = request.GET.get("estado", "activos")
     base = FuneralService.objects.filter(home=home, is_test=False)
+    jury = base.filter(family_token=JURY_FAMILY_TOKEN).first()  # only the live round: paid ones keep "-rN" links
+    if jury is not None:
+        current_jury_service(jury)
     # Subquery, not a join: summing payments next to Count(contributors) would multiply rows.
     paid = Payment.objects.filter(service=OuterRef("pk")).values("service").annotate(t=Sum("amount_cents")).values("t")
     services_qs = (
@@ -210,6 +214,9 @@ def contributor_push(request: HttpRequest, pk: int, contributor_id: int) -> Http
     service = _service(request, pk)
     contributor = _contributor(service, contributor_id)
     try:
+        if request.home.connection_locked and push_budget_spent(request):
+            # The demo account is shared: cap how many phones one connection can ping from it.
+            raise services.NotAllowed("Se enviaron muchas solicitudes desde esta conexión. Inténtalo en una hora.")
         services.request_push(contributor, request.actor)
         messages.success(request, f"Solicitud enviada a la app bancaria de {contributor.name}.")
     except services.DemoService as exc:
@@ -345,7 +352,8 @@ def settings_page(request: HttpRequest) -> HttpResponse:
             "form": form,
             "package_form": package_form,
             "packages": home.packages.order_by("-active", "price_cents"),
-            "team_emails": [m.user.email for m in home.memberships.select_related("user") if m.user.email],
+            # Never show the shared demo account where its mail really goes.
+            "team_emails": [] if home.connection_locked else services.staff_recipients(home),
             "locked": home.connection_locked,
         },
     )
@@ -354,6 +362,9 @@ def settings_page(request: HttpRequest) -> HttpResponse:
 @staff_required
 @require_POST
 def test_email(request: HttpRequest) -> HttpResponse:
+    if request.home.connection_locked:
+        messages.info(request, DEMO_SETTINGS_MESSAGE)
+        return redirect("settings")
     try:
         sent_to = services.send_test_email(request.home)
     except services.NotAllowed as exc:
