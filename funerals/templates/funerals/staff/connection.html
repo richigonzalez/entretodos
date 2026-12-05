@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Conexión con pey</h1>
-    <p class="muted">Los pagos de la familia llegan directo a la cuenta de la funeraria registrada en pey. EntreTodos nunca toca el dinero.</p>
+    <p class="muted">Cada pago llega por SPEI directo a la cuenta bancaria de la funeraria que registraste en pey. Ni EntreTodos ni pey tocan el dinero.</p>
   </div>
 </div>
 
@@ -15,7 +15,8 @@
 <ol class="steps">
   <li class="step{% if home.is_connected %} step--done{% endif %}">
     <h2>Pega tu API key</h2>
-    <p>En el portal de pey, entra a <em>Developer</em> y crea una API key. Elige la cuenta bancaria donde quieres recibir los pagos y copia la llave completa.</p>
+    <p>En el portal de pey, entra a <em>Developer</em> y crea una API key. Elige la cuenta bancaria de la funeraria, a su nombre, donde quieres recibir los pagos y copia la llave completa.</p>
+    <p class="hint">Los términos del API de pey (cláusula 3.8) permiten que un proveedor como EntreTodos opere tu integración en tu nombre; pey pide que le avises quién la opera.</p>
     {% if home.is_connected %}<p class="ok">Llave guardada y aceptada por pey.</p>{% endif %}
   </li>
   <li class="step{% if home.pey_webhook_secret_enc %} step--done{% endif %}">
