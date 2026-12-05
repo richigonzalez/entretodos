@@ -259,6 +259,7 @@ def test_a_fully_paid_jury_service_opens_a_new_round_on_the_same_links(db, clien
     paid = _pay_every_share(jury, staff_user)
 
     assert "Gracias" in client.get("/a/jurado-2/").content.decode()  # the last payer still sees their receipt
+    assert "estos mismos enlaces abren una nueva" in client.get("/f/jurado/").content.decode()  # nobody is left wondering
     FuneralService.objects.filter(pk=jury.pk).update(settled_at=timezone.now() - timedelta(minutes=20))
 
     page = client.get("/f/jurado/").content.decode()
