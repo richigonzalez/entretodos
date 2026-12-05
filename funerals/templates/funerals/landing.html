@@ -15,7 +15,7 @@
     <section class="hero">
       <div class="hero__copy">
         <h1>Entre todos, la despedida pesa menos.</h1>
-        <p class="lede">EntreTodos divide el costo del servicio entre la familia y cada quien coopera con CoDi desde la app de su banco, directo a la cuenta de la funeraria. Sin juntar transferencias por WhatsApp y sin que alguien de la familia tenga que cobrarle a los demás en pleno duelo.</p>
+        <p class="lede">EntreTodos le sugiere a cada familiar cuánto poner y cada quien coopera con CoDi desde la app de su banco, directo a la cuenta de la funeraria. Sin juntar transferencias por WhatsApp y sin que alguien de la familia tenga que cobrarle a los demás en pleno duelo.</p>
         <div class="hero__actions">
           <a class="btn btn--flame btn--large" href="{% url 'signup' %}">Registrar mi funeraria</a>
           {% if demo %}<a class="btn btn--ghost btn--large" href="{{ demo.get_absolute_url }}">Ver lo que recibe la familia</a>{% endif %}
@@ -24,7 +24,7 @@
 
       <figure class="stage" data-stage data-total="{{ stage_total }}" data-deposit="{{ stage_deposit }}">
         <div class="stage__head">
-          <p class="stage__who">Servicio de Rosa María Treviño</p>
+          <p class="stage__who">Servicio de Rosa María Garza de Treviño</p>
           <p class="stage__total"><span class="num" data-stage-total>{{ stage_total|mxn_short }}</span> <span class="stage__of">de {{ stage_total|mxn_short }}</span></p>
           <div class="meter__track stage__track" aria-hidden="true"><span class="meter__fill w-100" data-stage-fill></span><span class="meter__tick at-{{ stage_deposit_pct }}"></span></div>
           <p class="stage__status is-confirmed" data-stage-status data-waiting="Faltan {{ stage_deposit|mxn_short }} para el anticipo" data-confirmed="Anticipo cubierto, servicio confirmado" data-settled="Servicio liquidado entre {{ stage|length }} familiares">Servicio liquidado entre {{ stage|length }} familiares</p>
@@ -57,10 +57,10 @@
 <section class="promise" aria-labelledby="promise-title">
   <div class="promise__inner">
     <h2 id="promise-title">El dinero nunca pasa por nosotros.</h2>
-    <p>Cada funeraria conecta su propia cuenta de pey y los pagos llegan directo a su CLABE por CoDi. EntreTodos nunca toca el dinero: solo organiza quién paga qué y avisa cuando ya se juntó.</p>
+    <p>Cada funeraria conecta su propia cuenta de pey y los pagos llegan directo a su CLABE por CoDi. EntreTodos nunca toca el dinero: solo organiza la cooperación y avisa cuando ya se juntó.</p>
   </div>
   <dl class="promise__facts">
-    <div><dt>Pagos con</dt><dd>CoDi, QR y tarjeta</dd></div>
+    <div><dt>Pagos con</dt><dd>CoDi (al celular o con QR) y tarjeta</dd></div>
     <div><dt>Confirmación</dt><dd>Al instante, en cuanto el banco confirma</dd></div>
     <div><dt>Dónde cae el dinero</dt><dd>En la CLABE de la funeraria</dd></div>
   </dl>

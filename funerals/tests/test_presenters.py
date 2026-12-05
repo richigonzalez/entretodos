@@ -32,6 +32,25 @@ def test_contributor_rows_states(service, pey, staff_user):
     assert rows["Marta Garza"].state_label == "Cooperó"
 
 
+def test_a_qr_that_was_only_shown_is_not_a_request_sent(service, pey):
+    jorge = service.contributors.get(name="Jorge Treviño")
+    services.request_qr(service, "aportante", contributor=jorge)
+    rows = {row.contributor.name: row for row in presenters.contributor_rows(service)}
+    assert rows["Jorge Treviño"].state == "pending", "opening a QR and not paying must not hide them for days"
+
+
+def test_old_activity_lines_are_reworded():
+    import importlib
+
+    reword = importlib.import_module("funerals.migrations.0012_reword_activity").reword
+    assert reword("Elena Ruiz queda sin parte asignada.") == "A Elena Ruiz ya no se le sugiere un monto."
+    assert reword("Elena Ruiz vuelve a tener parte asignada.") == "A Elena Ruiz se le vuelve a sugerir un monto."
+    assert reword("Rodrigo Ruiz pagó $2,500.00 ($500.00 de más).") == "Rodrigo Ruiz cooperó con $2,500.00."
+    assert reword("Marta Garza pagó $5,250.00.") == "Marta Garza cooperó con $5,250.00."
+    assert reword("Se volvió a dividir en partes iguales.") == "Se volvió a sugerir lo mismo a todos."
+    assert reword("Llegó un pago de $100.00 sin asignar a nadie.") == "Llegó un pago de $100.00 sin asignar a nadie."
+
+
 def test_share_message_and_whatsapp_url(service):
     jorge = service.contributors.get(name="Jorge Treviño")
     text = presenters.share_message(jorge, "https://x.test/a/tok/")

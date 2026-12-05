@@ -14,7 +14,7 @@ from fpdf import FPDF
 from qrcode.image.svg import SvgPathImage
 
 from . import domain
-from .models import Contributor, FuneralService, Payment
+from .models import Contributor, FuneralService, Payment, PaymentRequest
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,8 @@ def contributor_rows(service: FuneralService) -> list[ContributorRow]:
     for p in Payment.objects.filter(service=service, contributor__isnull=False).values("contributor_id", "amount_cents"):
         paid[p["contributor_id"]] = paid.get(p["contributor_id"], 0) + p["amount_cents"]
     live: dict[int, str] = {}
-    for req in service.requests.filter(status="pending", contributor__isnull=False).order_by("created_at"):
+    # Only a request sent to their phone means "waiting": a QR someone opened and never paid does not.
+    for req in service.requests.filter(status="pending", channel=PaymentRequest.PUSH, contributor__isnull=False).order_by("created_at"):
         if req.is_live:
             live[req.contributor_id] = req.channel
     rows = []

@@ -201,7 +201,7 @@ def set_custom_shares(service: FuneralService, amounts: dict[int, int], actor: s
                 contributor.custom_share_cents = max(0, amounts[contributor.pk])
                 contributor.save(update_fields=["custom_share_cents"])
         recompute_shares(service)
-        log_activity(service, actor, "shares", "Se ajustaron los montos por persona.")
+        log_activity(service, actor, "shares", "Se ajustó lo sugerido a cada quien.")
 
 
 def set_excused(contributor: Contributor, excused: bool, actor: str) -> None:
@@ -392,7 +392,7 @@ def request_push(contributor: Contributor, actor: str, phone: str | None = None,
     )
     if recent.count() >= PUSH_DAILY_LIMIT:
         other_way = "con el código QR" if shared else "con QR o tarjeta"
-        raise NotAllowed(f"Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que pague {other_way}.")
+        raise NotAllowed(f"Ya enviamos 3 solicitudes a esta persona hoy. Comparte su enlace para que coopere {other_way}.")
     last = recent.first()
     if last and last.created_at > now - PUSH_COOLDOWN and last.is_live:
         minutes = int((last.created_at + PUSH_COOLDOWN - now).total_seconds() // 60) + 1

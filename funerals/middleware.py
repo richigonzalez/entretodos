@@ -29,7 +29,7 @@ class SecurityHeadersMiddleware:
         response = self.get_response(request)
         response.setdefault("Content-Security-Policy", CSP)
         response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        if request.path.startswith(("/a/", "/f/")):
+        if request.path.startswith(("/a/", "/f/", "/cooperar/", "/sala/")):
             # Token pages must never be indexed or cached by shared caches.
             response["X-Robots-Tag"] = "noindex, nofollow"
             response["Cache-Control"] = "private, no-store"
