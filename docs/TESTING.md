@@ -1,7 +1,7 @@
 # Cómo probar EntreTodos
 
-**Demo:** https://entretodos-psi.vercel.app
-**Panel de la funeraria:** https://entretodos-psi.vercel.app/entrar/ con `demo@entretodos.mx` y la contraseña `[CONTRASEÑA DEMO]`.
+**Demo:** https://entretodos-psi.vercel.app  
+**Panel de la funeraria:** https://entretodos-psi.vercel.app/entrar/ con `demo@entretodos.mx` y la contraseña `[CONTRASEÑA DEMO]`.  
 **Código:** https://github.com/richigonzalez/entretodos (la cuenta del portal tiene acceso; `docs/TESTING.md` repite esta guía).
 
 Todo corre en producción con la API real de pey. Los servicios de la funeraria demo son ficticios y no cobran. Cobran de verdad con CoDi el **servicio del jurado**, donde a cada familiar se le sugiere $1.00, y los que tú crees en el paso 4. Lo que pagues queda en la cuenta de la funeraria demo.
