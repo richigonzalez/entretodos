@@ -219,7 +219,7 @@ def contributor_add(request: HttpRequest, pk: int) -> HttpResponse:
         data = form.cleaned_data
         services.add_contributor(service, data["name"], data["relationship"], data["phone"])
         services.log_activity(service, request.actor, "contributor", f"Se agregó a {data['name']}.")
-        messages.success(request, f"Agregamos a {data['name']}. Las partes de quienes no han pagado se volvieron a dividir.")
+        messages.success(request, f"Agregamos a {data['name']}. Lo sugerido a quienes todavía no cooperan se volvió a calcular.")
     else:
         messages.error(request, "Revisa el nombre y el celular del familiar.")
     return _back(service)
@@ -271,7 +271,7 @@ def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
         service.split_mode = FuneralService.SPLIT_EQUAL
         service.save(update_fields=["split_mode"])
         services.recompute_shares(service)
-        services.log_activity(service, request.actor, "shares", "Se volvió a dividir en partes iguales.")
+        services.log_activity(service, request.actor, "shares", "Se volvió a sugerir lo mismo a todos.")
         return _back(service)
     amounts: dict[int, int] = {}
     for contributor in service.family():
@@ -284,10 +284,10 @@ def custom_shares(request: HttpRequest, pk: int) -> HttpResponse:
             messages.error(request, f"El monto de {contributor.name} no es válido.")
             return _back(service)
     if sum(amounts.values()) > service.total_cents:
-        messages.error(request, "La suma de las partes supera el total del servicio.")
+        messages.error(request, "Lo sugerido suma más que el total del servicio.")
         return _back(service)
     services.set_custom_shares(service, amounts, request.actor)
-    messages.success(request, "Montos actualizados. Quien coordina cubre la diferencia.")
+    messages.success(request, "Montos actualizados. A quien coordina se le sugiere la diferencia.")
     return _back(service)
 
 

@@ -58,6 +58,7 @@
         <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
       </div>
     </div>
+    <a class="btn btn--quiet btn--block" href="?pagar=qr">Pagar mejor con código QR</a>
   {% else %}
     {% if contributor.is_guest %}
     <h2 id="pay-title" class="sheet__title">Elige cómo pagar</h2>

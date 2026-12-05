@@ -197,7 +197,7 @@ def test_custom_shares_view(staff_client, service):
     staff_client.post(reverse("custom_shares", args=[service.pk]), {f"share_{jorge.pk}": "5000", f"share_{marta.pk}": "2000"})
     assert contributor(service, "Laura Treviño").share_cents == 2_300_000
     response = staff_client.post(reverse("custom_shares", args=[service.pk]), {f"share_{jorge.pk}": "50000"}, follow=True)
-    assert "supera el total" in response.content.decode()
+    assert "suma más que el total" in response.content.decode()
     staff_client.post(reverse("custom_shares", args=[service.pk]), {"mode": "equal"})
     assert contributor(service).share_cents == 1_000_000
 
@@ -328,6 +328,28 @@ def test_contributor_push_flow(client, service, pey):
     body = response.content.decode()
     assert "Abre la app de tu banco" in body
     assert pey.calls_to("POST", "/codi/pn")
+
+
+def test_waiting_page_lets_them_pay_with_a_qr_instead(client, service, pey):
+    jorge = contributor(service)
+    services.request_push(jorge, "aportante")
+    page = client.get(jorge.get_absolute_url()).content.decode()
+    assert "Abre la app de tu banco" in page
+    assert 'href="?pagar=qr"' in page
+    response = client.get(jorge.get_absolute_url() + "?pagar=qr")
+    body = response.content.decode()
+    assert "¿Con cuánto quieres cooperar?" in body, "the request did not arrive: the form is there again"
+    assert response.context["qr_first"]
+    assert response.context["version"] == "waiting-0", "polling must not reload the page while the request is live"
+    status = client.get(reverse("contributor_status", args=[jorge.token]), {"v": response.context["version"]})
+    assert status.status_code == 204
+
+
+def test_guest_and_sala_pages_are_not_indexed_or_cached(client, service):
+    for url in (reverse("guest_page", args=[service.guest_token]), reverse("sala_page", args=[service.guest_token])):
+        response = client.get(url)
+        assert response["Cache-Control"] == "private, no-store", url
+        assert "noindex" in response["X-Robots-Tag"], url
 
 
 def test_contributor_push_error_is_shown(client, service, pey):
@@ -616,6 +638,8 @@ def test_jury_family_page_never_asks_for_the_coordinators_digits(client, service
     page = client.get(service.get_family_url()).content.decode()
     assert "Manda a cada familiar su enlace" in page
     assert 'name="last4"' not in page
+    jorge = contributor(service)
+    assert f'href="{jorge.get_absolute_url()}">Cooperar</a>' in page, "a judge can open anyone pending from the list"
 
 
 def test_jury_links_always_ask_for_the_number_and_offer_only_codi(client, service, pey):
