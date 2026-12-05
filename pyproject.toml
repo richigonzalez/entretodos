@@ -1,6 +1,6 @@
 [project]
 name = "entretodos"
-version = "1.4.1"
+version = "1.4.2"
 description = "Entre todos, la despedida pesa menos: la familia coopera para el funeral con CoDi vía la API de pey."
 requires-python = ">=3.12"
 # Exact versions live in uv.lock, which Vercel and CI install from. Update with `uv lock --upgrade`.
