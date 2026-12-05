@@ -14,10 +14,10 @@ Todo corre en producción con la API real de pey. Los servicios de la funeraria 
 ## 2. Coopera como familiar (3 minutos, desde el celular)
 
 1. Abre la página de quien coordina, Ofelia Ramos, con doce veladoras y la marca del anticipo: https://entretodos-psi.vercel.app/f/jurado/
-2. Elige a alguien «Pendiente» que no sea Ofelia y abre `https://entretodos-psi.vercel.app/a/jurado-N/`, donde N es su lugar en la lista (2 a 12). Verás «[Nombre], lo sugerido para ti es» con el monto ya escrito: $1, o menos si alguien de fuera ya cooperó en esta ronda. Puedes cambiarlo.
+2. Pulsa «Cooperar» junto a alguien «Pendiente» que no sea Ofelia. Verás «[Nombre], lo sugerido para ti es» con el monto ya escrito: $1, o menos si alguien de fuera ya cooperó en esta ronda. Puedes cambiarlo.
 3. Paga de cualquiera de estas dos formas:
    - **Solicitud al celular:** escribe tu número y pulsa «Pagar desde mi app del banco». Autoriza la solicitud CoDi en la app de tu banco. Tu número no se guarda.
-   - **Código QR:** abre el mismo enlace en la computadora, pulsa «Mostrar código QR» y escanéalo desde CoDi en la app de tu banco.
+   - **Código QR:** abre la misma página en la computadora, pulsa «Mostrar código QR» y escanéalo desde CoDi en la app de tu banco.
 4. La página se actualiza sola: en segundos se enciende la veladora y aparece «Gracias». «Descargar comprobante» abre el PDF con la clave de rastreo.
 5. El pago ya está en el panel y en `/f/jurado/`. Los pagos de todos los jurados se suman: con $3.60 (anticipo de 30 %) el servicio queda confirmado y con $12.00, liquidado. Quince minutos después de liquidarse, los mismos enlaces abren una ronda nueva.
 
