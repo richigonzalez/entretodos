@@ -144,8 +144,12 @@ def contributor_page(request: HttpRequest, token: str) -> HttpResponse:
     context["candles_label"] = presenters.candles_label(rows)
     context["push_form"] = PushForm(initial={"amount": context["pending_cents"] or None})
     context["card_return"] = request.GET.get("pago") == "tarjeta"
-    context["qr_first"] = request.GET.get("pagar") == "qr" and context["state"] in ("open", "excused")
     context["version"] = _state_version(context)
+    if request.GET.get("pagar") == "qr" and context["state"] == "waiting" and not context["given_cents"]:
+        # The request to their phone did not arrive (or someone else sent it): let them pay with a QR.
+        # The version stays "waiting" so polling does not reload the page while the request is live.
+        context["state"] = "open"
+    context["qr_first"] = request.GET.get("pagar") == "qr" and context["state"] in ("open", "excused")
     return render(request, "funerals/contributor.html", context)
 
 
