@@ -34,13 +34,13 @@
             <button class="btn btn--small btn--quiet" type="button" data-copy="{{ p.url }}">Copiar enlace</button>
           {% endif %}
           {% if service.is_open and not service.payments_only and not c.is_coordinator and row.paid_cents == 0 %}
-            <form method="post" action="{% url 'contributor_excuse' service.pk c.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if c.excused %}Incluir{% else %}Excluir{% endif %}</button></form>
+            <form method="post" action="{% url 'contributor_excuse' service.pk c.pk %}">{% csrf_token %}<button class="linklike" type="submit">{% if c.excused %}Volver a sugerirle monto{% else %}No sugerirle monto{% endif %}</button></form>
           {% endif %}
         </div></td>
       </tr>
       {% endwith %}{% endfor %}
     </tbody>
   </table>
-  {% if unsuggested %}<p class="live__outside">Faltan {{ unsuggested|mxn_short }} que no se le sugieren a nadie: hubo quien cooperó con menos de lo sugerido.</p>{% endif %}
+  {% if unsuggested %}<p class="live__outside">Faltan {{ unsuggested|mxn_short }} que no están sugeridos a nadie.</p>{% endif %}
   {% if outside_gifts %}<p class="live__outside">Además {% if outside_count == 1 %}cooperó una persona que no es{% else %}cooperaron {{ outside_count }} personas que no son{% endif %} de la familia: {{ outside_total|mxn_short }} en total.</p>{% endif %}
 </div>

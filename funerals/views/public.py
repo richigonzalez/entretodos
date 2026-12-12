@@ -389,7 +389,7 @@ def guest_page(request: HttpRequest, token: str) -> HttpResponse:
         wants_push = request.POST.get("via") != "otro"
         if data["amount"] > service.pending_cents:
             # Someone outside the family never learns the family's balance, not even from an error.
-            form.add_error("amount", "Esa cantidad es más de lo que le falta a la familia. Prueba con una cantidad menor.")
+            form.add_error("amount", "Esa cantidad es más de lo que falta para cubrir el servicio. Prueba con una cantidad menor.")
         elif wants_push and not data["phone"]:
             form.add_error("phone", "Escribe tu celular para recibir la solicitud de CoDi, o elige pagar con QR.")
         elif wants_push and phone_pushes_exhausted(service, data["phone"]):
