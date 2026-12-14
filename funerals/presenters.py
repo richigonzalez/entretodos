@@ -70,7 +70,7 @@ class ContributorRow:
         return {
             "paid": "Cooperó",
             "waiting": "Solicitud enviada",
-            "pending": "Pendiente",
+            "pending": "Aún no coopera",
             "excused": "Sin monto sugerido",
         }[self.state]
 

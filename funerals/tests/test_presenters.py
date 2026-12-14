@@ -51,6 +51,25 @@ def test_old_activity_lines_are_reworded():
     assert reword("Llegó un pago de $100.00 sin asignar a nadie.") == "Llegó un pago de $100.00 sin asignar a nadie."
 
 
+def test_settled_activity_lines_say_cubierto():
+    import importlib
+
+    reword = importlib.import_module("funerals.migrations.0013_reword_settled_activity").reword
+    assert reword("El servicio quedó liquidado.") == "El servicio quedó cubierto."
+    assert (
+        reword("Nueva ronda de prueba por $12.00: la anterior quedó liquidada.")
+        == "Nueva ronda de prueba por $12.00: la anterior quedó cubierta."
+    )
+    assert reword("Laura Treviño cooperó con $1.00.") == "Laura Treviño cooperó con $1.00."
+
+
+def test_pending_label_does_not_single_anyone_out(service):
+    rows = presenters.contributor_rows(service)
+    labels = {row.state_label for row in rows}
+    assert "Pendiente" not in labels
+    assert "Aún no coopera" in labels
+
+
 def test_share_message_and_whatsapp_url(service):
     jorge = service.contributors.get(name="Jorge Treviño")
     text = presenters.share_message(jorge, "https://x.test/a/tok/")

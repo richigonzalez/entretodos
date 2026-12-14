@@ -70,7 +70,7 @@ def test_guest_can_choose_qr_or_card_and_keeps_the_amount(client, service, pey):
 def test_guest_form_errors(client, service, pey):
     url = reverse("guest_page", args=[service.guest_token])
     too_much = client.post(url, {"amount": "40,000", "phone": "5511112222", "via": "celular"}).content.decode()
-    assert "más de lo que le falta a la familia" in too_much
+    assert "más de lo que falta para cubrir el servicio" in too_much
     assert "$30,000" not in too_much, "an outsider never learns the family's balance, not even from an error"
     no_phone = client.post(url, {"amount": "500", "via": "celular"}).content.decode()
     assert "Escribe tu celular" in no_phone
@@ -278,7 +278,7 @@ def test_a_shortfall_nobody_is_suggested_is_pointed_out(client, service, staff_u
         services.record_manual_payment(service, by_name(service, name), 1_000_000, "cash", "", staff_user)
     client.post(service.get_family_url(), {"last4": "0001"})
     body = client.get(service.get_family_url()).content.decode()
-    assert "Faltan $5,000 que ya no se le sugieren a nadie" in body
+    assert "Faltan $5,000 que no están sugeridos a nadie" in body
     assert "Cooperar con más" in body
 
 

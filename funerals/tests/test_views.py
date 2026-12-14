@@ -448,10 +448,12 @@ def test_settle_by_date_is_shown_once_confirmed(client, service, staff_user):
     service.save(update_fields=["settle_by_at"])
     services.record_manual_payment(service, contributor(service, "Laura Treviño"), 1_000_000, "transfer", "", staff_user)
     body = client.get(contributor(service).get_absolute_url()).content.decode()
-    assert f"para liquidar antes del {date_format(when, 'j \\d\\e F')}, 10:00".lower() in body.lower()
+    assert f"para cubrir el servicio, antes del {date_format(when, 'j \\d\\e F')}, 10:00".lower() in body.lower()
     service.settle_by_at = timezone.now() - timezone.timedelta(hours=1)
     service.save(update_fields=["settle_by_at"])
-    assert "para liquidar antes del" not in client.get(contributor(service).get_absolute_url()).content.decode(), "a past date is not shown"
+    assert "para cubrir el servicio, antes del" not in client.get(contributor(service).get_absolute_url()).content.decode(), (
+        "a past date is not shown"
+    )
 
 
 # ---------------------------------------------------------------- family page
