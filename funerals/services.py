@@ -231,7 +231,7 @@ def recompute_status(service: FuneralService, actor: str = "Sistema") -> str:
     messages = {
         FuneralService.COLLECTING: "El servicio está en cobro.",
         FuneralService.CONFIRMED: f"Se cubrió el anticipo y el servicio quedó confirmado ({domain.format_mxn(paid)}).",
-        FuneralService.SETTLED: "El servicio quedó liquidado.",
+        FuneralService.SETTLED: "El servicio quedó cubierto.",
     }
     log_activity(service, actor, new, messages.get(new, f"Estado: {previous} → {new}"))
     if new == FuneralService.SETTLED:
@@ -357,7 +357,7 @@ def contribution_amount(contributor: Contributor, amount_cents: int | None) -> i
         raise NotAllowed("Escribe con cuánto quieres cooperar.")
     if amount > room:
         if contributor.is_guest:  # someone outside the family never learns the family's balance
-            raise NotAllowed("Esa cantidad es más de lo que le falta a la familia. Prueba con una cantidad menor.")
+            raise NotAllowed("Esa cantidad es más de lo que falta para cubrir el servicio. Prueba con una cantidad menor.")
         raise NotAllowed(f"Lo más que puedes poner es {domain.format_mxn(room)}: es lo que falta para cubrir el servicio.")
     if amount > MAX_CODI_CENTS:
         raise NotAllowed(f"Con CoDi se puede pagar hasta {domain.format_mxn(MAX_CODI_CENTS)} por operación.")
@@ -935,6 +935,6 @@ def renew_jury_round(service: FuneralService, now: datetime | None = None) -> Fu
             )
         recompute_shares(new)
         log_activity(
-            new, "EntreTodos", "created", f"Nueva ronda de prueba por {domain.format_mxn(new.total_cents)}: la anterior quedó liquidada."
+            new, "EntreTodos", "created", f"Nueva ronda de prueba por {domain.format_mxn(new.total_cents)}: la anterior quedó cubierta."
         )
     return new

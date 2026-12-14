@@ -291,7 +291,7 @@ def test_deposit_confirms_and_total_settles_with_notifications(service, pey, sta
     service.refresh_from_db()
     assert service.status == FuneralService.SETTLED
     assert service.settled_at is not None
-    assert "liquidado" in mail.outbox[-1].subject
+    assert "cubierto" in mail.outbox[-1].subject
 
 
 def test_staff_email_waits_for_commit(service, pey, staff_user, django_capture_on_commit_callbacks):

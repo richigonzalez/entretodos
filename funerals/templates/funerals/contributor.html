@@ -1,8 +1,8 @@
 {% extends "funerals/public_base.html" %}
 {% load entretodos %}
-{% block title %}Cooperación para {{ service.deceased_name }}{% endblock %}
+{% block title %}Cooperación para el servicio de {{ service.deceased_name }}{% endblock %}
 {% block meta %}
-<meta property="og:title" content="Cooperación para {{ service.deceased_name }}">
+<meta property="og:title" content="Cooperación para el servicio de {{ service.deceased_name }}">
 <meta property="og:description" content="{{ home.name }}. Coopera con lo que puedas desde la app de tu banco con CoDi.">
 {% endblock %}
 {% block content %}
@@ -55,7 +55,7 @@
       {% include "funerals/partials/veladora.html" with state="waiting" size="small" %}
       <div>
         <p>Te enviamos una solicitud de cobro CoDi por {{ live_push.amount_cents|mxn_short }} {% if contributor.phone_last4 and not service.payments_only %}al celular {{ contributor.phone_masked }}{% else %}a tu celular{% endif %}. Autorízala y {% if contributor.is_guest %}aquí verás que llegó{% else %}tu veladora se encenderá aquí{% endif %}.</p>
-        <p class="muted">La solicitud vence {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
+        <p class="muted">La solicitud estará activa hasta {{ live_push.expires_at|when }}. Si no te llegó, revisa que tu banco tenga CoDi activado.</p>
       </div>
     </div>
     <a class="btn btn--quiet btn--block" href="?pagar=qr">Pagar mejor con código QR</a>

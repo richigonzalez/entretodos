@@ -1,6 +1,6 @@
 {% extends "funerals/public_base.html" %}
 {% load entretodos %}
-{% block title %}Organizar el pago de {{ service.deceased_name }}{% endblock %}
+{% block title %}Organizar el pago del servicio de {{ service.deceased_name }}{% endblock %}
 {% block content %}
 {% include "funerals/partials/esquela.html" with compact=True %}
 
@@ -36,7 +36,7 @@
     {% endwith %}{% endfor %}
   </ul>
   {% if unsuggested and service.is_open %}
-  <p class="callout">Faltan {{ unsuggested|mxn_short }} que ya no se le sugieren a nadie, porque hubo quien cooperó con menos. Puedes cubrirlo tú, pedirle a alguien que ponga más o compartir el enlace para otras personas.</p>
+  <p class="callout">Faltan {{ unsuggested|mxn_short }} que no están sugeridos a nadie. Puedes cubrirlo tú, pedirle a alguien que ponga más o compartir el enlace para otras personas.</p>
   {% endif %}
 
   {% if add_form and service.is_open %}

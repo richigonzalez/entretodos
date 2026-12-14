@@ -154,10 +154,10 @@ def service_notice(service: FuneralService, status: str) -> Email:
     }
     if settled:
         notice = Notice(
-            subject=f"Servicio liquidado: {service.deceased_name} ({service.folio})",
+            subject=f"Servicio cubierto: {service.deceased_name} ({service.folio})",
             preheader=f"Se reunieron {money['amount']}. No queda nada pendiente por cobrar.",
             chip=FuneralService.SETTLED,
-            headline=f"El servicio de {service.deceased_name} quedó liquidado",
+            headline=f"El servicio de {service.deceased_name} quedó cubierto",
             lede=(
                 "Entre la familia y quienes la acompañaron se cubrió el servicio. No queda nada pendiente por cobrar."
                 if outside
@@ -180,7 +180,7 @@ def service_notice(service: FuneralService, status: str) -> Email:
             preheader=f"Se cubrió el anticipo de {money['deposit']}. Faltan {_short_mxn(progress.pending_cents)}.",
             chip=FuneralService.CONFIRMED,
             headline=f"El servicio de {service.deceased_name} quedó confirmado",
-            lede="Ya se cubrió el anticipo. Lo que falta se sigue reuniendo por CoDi y te avisamos cuando quede liquidado.",
+            lede="Ya se cubrió el anticipo. Lo que falta se sigue reuniendo por CoDi y te avisamos cuando quede cubierto.",
             facts=[
                 Fact("Anticipo", money["deposit"], "cubierto"),
                 Fact(
@@ -211,8 +211,8 @@ def test_notice(home: FuneralHome) -> Email:
             chip="test",
             headline="Los avisos por correo ya funcionan",
             lede=(
-                "Te escribiremos aquí cuando una familia cubra el anticipo y cuando el servicio quede liquidado, "
-                "con lo que se ha reunido y quién falta por pagar."
+                "Te escribiremos aquí cuando una familia cubra el anticipo y cuando el servicio quede cubierto, "
+                "con lo que se ha reunido y quién no ha cooperado todavía."
             ),
             candle_states=["lit", "lit", "kindling", "waiting", "unlit"],
             candles_label="Cada vela es un familiar: se enciende cuando coopera",

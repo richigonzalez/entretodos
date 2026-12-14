@@ -41,7 +41,7 @@ def test_settled_notice_lists_everyone_who_paid(service, staff_user):
     service.refresh_from_db()
     email = emails.service_notice(service, FuneralService.SETTLED)
 
-    assert email.subject.startswith("Servicio liquidado:")
+    assert email.subject.startswith("Servicio cubierto:")
     assert "Liquidado" in email.html and "Quién cooperó" in email.html
     assert "reunidos entre 3 personas" in email.html
     assert email.html.count("/email/vela-lit") == 3
